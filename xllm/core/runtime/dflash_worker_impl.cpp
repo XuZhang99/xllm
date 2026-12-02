@@ -220,8 +220,8 @@ bool DFlashWorkerImpl<TargetInput>::init_model(
          .causal = false},
         draft_options.block_size(),
         mask_token_id};
+    // Empty DP ranks must join request-layout graph synchronization too.
     draft_needs_dummy_tokens_ =
-        SpeculativeConfig::is_dspark_algorithm(algorithm) &&
         decode_options_.per_request &&
         ModelConfig::is_python_model_impl(context_.get_model_impl());
     expected_context_hidden_size_ =
