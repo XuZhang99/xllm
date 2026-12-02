@@ -21,15 +21,26 @@ limitations under the License.
 
 namespace xllm {
 
-class DSparkWorkerImpl final : public DFlashWorkerImpl {
+template <typename TargetInput>
+class DSparkWorkerImpl final : public DFlashWorkerImpl<TargetInput> {
  public:
-  using DFlashWorkerImpl::DFlashWorkerImpl;
+  using DFlashWorkerImpl<TargetInput>::DFlashWorkerImpl;
 
  protected:
+  using DFlashWorkerImpl<TargetInput>::draft_impl_;
+  using DFlashWorkerImpl<TargetInput>::draft_vocab_;
+  using DFlashWorkerImpl<TargetInput>::options_;
+  using DFlashWorkerImpl<TargetInput>::prepare_stream_;
+  using DFlashWorkerImpl<TargetInput>::anchor_token_ids;
+  using DFlashWorkerImpl<TargetInput>::maybe_broadcast_spec_tokens;
+  using DFlashWorkerImpl<TargetInput>::prepare_query_inputs;
+  using DFlashWorkerImpl<TargetInput>::prepare_validate_inputs;
+  using DFlashWorkerImpl<TargetInput>::run_draft_forward;
+
   std::pair<torch::Tensor, torch::Tensor> run_decode_draft(
-      const LlmForwardInput& input,
-      LlmForwardInput& validate_input,
-      LlmForwardInput& draft_forward_input) override;
+      const TargetInput& input,
+      TargetInput& validate_input,
+      TargetInput& draft_forward_input) override;
 };
 
 }  // namespace xllm

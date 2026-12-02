@@ -246,8 +246,7 @@ TEST(DecodeInputBuilderTest, PaddingOverridesSuppressFinalWrites) {
 
 TEST(DecodeInputBuilderTest, DraftSlotsUpdateWithoutRebuildingPageTables) {
   const LlmForwardInput target = make_shared_forward_input();
-  LlmForwardInput input =
-      make_llm_draft_input(target, /*shared_full_cache=*/true);
+  LlmForwardInput input = make_draft_input(target, /*shared_full_cache=*/true);
   const torch::Tensor original_pages =
       input.input_params.attention.host.shared_full_block_table;
   input.input_params.attention.host.shared_full_slot_mapping =
@@ -405,26 +404,30 @@ TEST(DecodeInputBuilderTest,
 
 TEST(DecodeInputBuilderTest,
      IdleDecodePreservesAWholeQueryBlockWithoutCacheWrites) {
-  LlmForwardInput input;
-  const DecodeExpansionOptions options{
-      {.query_width = 3, .per_request = true, .causal = false}, 4, 99};
-  build_idle_decode_input(input, options);
-  EXPECT_TRUE(input.input_params.meta.decode_kv_per_request);
-  EXPECT_EQ(tensor_to_vector<int32_t>(input.token_ids),
-            (std::vector<int32_t>{99, 99, 99}));
-  EXPECT_EQ(input.input_params.attention.host.new_cache_slots,
-            (std::vector<int32_t>{kPadSlotId, kPadSlotId, kPadSlotId}));
-  EXPECT_EQ(input.input_params.attention.host.q_seq_lens,
-            (std::vector<int32_t>{3}));
-  EXPECT_EQ(input.input_params.attention.host.kv_seq_lens,
-            (std::vector<int32_t>{1}));
-  EXPECT_TRUE(
-      input.input_params.meta.execution_batch.num_scheduled_tokens.empty());
-  EXPECT_EQ(input.input_params.meta.execution_batch.num_reqs, 0);
-  EXPECT_EQ(input.input_params.meta.execution_batch.query_start_loc,
-            (std::vector<int32_t>{0}));
-  EXPECT_EQ(input.input_params.meta.execution_batch.num_tokens, 3);
-  EXPECT_TRUE(make_decode_batch_context(input).build_execution_batch);
+  const auto verify = []<typename Input>() {
+    Input input;
+    const DecodeExpansionOptions options{
+        {.query_width = 3, .per_request = true, .causal = false}, 4, 99};
+    build_idle_decode_input(input, options);
+    EXPECT_TRUE(input.input_params.meta.decode_kv_per_request);
+    EXPECT_EQ(tensor_to_vector<int32_t>(input.token_ids),
+              (std::vector<int32_t>{99, 99, 99}));
+    EXPECT_EQ(input.input_params.attention.host.new_cache_slots,
+              (std::vector<int32_t>{kPadSlotId, kPadSlotId, kPadSlotId}));
+    EXPECT_EQ(input.input_params.attention.host.q_seq_lens,
+              (std::vector<int32_t>{3}));
+    EXPECT_EQ(input.input_params.attention.host.kv_seq_lens,
+              (std::vector<int32_t>{1}));
+    EXPECT_TRUE(
+        input.input_params.meta.execution_batch.num_scheduled_tokens.empty());
+    EXPECT_EQ(input.input_params.meta.execution_batch.num_reqs, 0);
+    EXPECT_EQ(input.input_params.meta.execution_batch.query_start_loc,
+              (std::vector<int32_t>{0}));
+    EXPECT_EQ(input.input_params.meta.execution_batch.num_tokens, 3);
+    EXPECT_TRUE(make_decode_batch_context(input).build_execution_batch);
+  };
+  verify.template operator()<LlmForwardInput>();
+  verify.template operator()<VlmForwardInput>();
 }
 
 TEST(DecodeInputBuilderTest, RejectsNonPositiveQueryWidthBeforeExpansion) {

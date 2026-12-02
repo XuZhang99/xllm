@@ -25,19 +25,21 @@ limitations under the License.
 #include "core/common/types.h"
 #include "core/framework/sampling/sampler.h"
 #include "core/framework/sampling/sampling_params.h"
-#include "runtime/llm_worker_impl.h"
+#include "runtime/vlm_forward_params.h"
 #include "util/timer.h"
 #include "util/utils.h"
 
 namespace xllm {
 
-std::pair<torch::Tensor, torch::Tensor> DSparkWorkerImpl::run_decode_draft(
-    const LlmForwardInput& input,
-    LlmForwardInput& validate_input,
-    LlmForwardInput& draft_forward_input) {
+template <typename TargetInput>
+std::pair<torch::Tensor, torch::Tensor>
+DSparkWorkerImpl<TargetInput>::run_decode_draft(
+    const TargetInput& input,
+    TargetInput& validate_input,
+    TargetInput& draft_forward_input) {
   Timer draft_timer;
 
-  auto query_input = input.clone();
+  auto query_input = make_draft_input(input);
   query_input.skip_sampling_for_logits_only = true;
   prepare_query_inputs(query_input);
 
@@ -106,5 +108,8 @@ std::pair<torch::Tensor, torch::Tensor> DSparkWorkerImpl::run_decode_draft(
               draft_timer.elapsed_seconds());
   return {std::move(token_ids), std::move(draft_logits)};
 }
+
+template class DSparkWorkerImpl<LlmForwardInput>;
+template class DSparkWorkerImpl<VlmForwardInput>;
 
 }  // namespace xllm
