@@ -48,6 +48,7 @@ limitations under the License.
 #include "core/framework/speculative/draft_extend_input.h"
 #include "core/platform/platform.h"
 #include "core/util/tensor_helper.h"
+#include "runtime/llm_worker_impl.h"
 #include "runtime/vlm_forward_params.h"
 #include "util/json_reader.h"
 #include "util/timer.h"
@@ -79,8 +80,20 @@ torch::Tensor DFlashWorkerImpl<TargetInput>::draft_positions_host(
 }
 
 template <typename TargetInput>
+LlmForwardInput DFlashWorkerImpl<TargetInput>::make_draft_query_input(
+    const TargetInput& input) const {
+  LlmForwardInput query_input = make_llm_draft_input(input);
+  if constexpr (std::is_same_v<TargetInput, VlmForwardInput>) {
+    query_input.positions_host = draft_positions_host(input);
+    query_input.positions = query_input.positions_host;
+    query_input.runtime.device_tensors_ready = false;
+  }
+  return query_input;
+}
+
+template <typename TargetInput>
 bool DFlashWorkerImpl<TargetInput>::prepare_draft_metadata(
-    TargetInput& query_input) {
+    LlmForwardInput& query_input) {
   auto& params = query_input.input_params;
   // DeepSeek-V4 caches model-specific DSA layout in the attention metadata.
   params.attn_metadata.reset();
@@ -119,7 +132,7 @@ DFlashWorkerImpl<TargetInput>::DFlashWorkerImpl(
           configure_draft_parallel_args(parallel_args),
           [&options] {
             runtime::Options draft_opts = options;
-            draft_opts
+            draft_opts.backend("llm")
                 .enable_schedule_overlap(/*enable_schedule_overlap=*/false)
                 .is_draft_engine(/*is_draft_engine=*/true)
                 .enable_graph_aux_hidden_states(
@@ -140,8 +153,9 @@ DFlashWorkerImpl<TargetInput>::DFlashWorkerImpl(
 template <typename TargetInput>
 void DFlashWorkerImpl<TargetInput>::apply_target_model_overrides(
     ModelArgs& args) const {
-  args.layers_to_capture(
-      read_capture_layer_ids(options_.draft_model_path().value()));
+  configure_target_capture_layers(args,
+                                  options_.draft_model_path().value(),
+                                  options_.speculative_algorithm());
 }
 
 template <typename TargetInput>
@@ -234,7 +248,7 @@ std::optional<ForwardOutput> DFlashWorkerImpl<TargetInput>::step_empty(
     return output;
   }
 
-  TargetInput query_input = make_draft_input(input);
+  LlmForwardInput query_input = make_draft_query_input(input);
   const int32_t num_sequences = query_input.input_params.meta.num_sequences;
   if (!prepare_draft_metadata(query_input)) {
     const int32_t rows_per_sequence =
@@ -243,7 +257,7 @@ std::optional<ForwardOutput> DFlashWorkerImpl<TargetInput>::step_empty(
                                  decode_options_,
                                  num_sequences * rows_per_sequence);
   }
-  TargetInput draft_forward_input;
+  LlmForwardInput draft_forward_input;
   run_draft_forward(query_input, draft_forward_input, prepare_stream_.get());
 
   TargetInput validate_input = input.clone();
@@ -350,7 +364,7 @@ template <typename TargetInput>
 std::optional<ForwardOutput>
 DFlashWorkerImpl<TargetInput>::run_draft_and_verify(const TargetInput& input) {
   TargetInput validate_input;
-  TargetInput draft_forward_input;
+  LlmForwardInput draft_forward_input;
   const auto [draft_token_ids, draft_logits] =
       run_decode_draft(input, validate_input, draft_forward_input);
   TargetInput target_forward_input;
@@ -369,10 +383,10 @@ std::pair<torch::Tensor, torch::Tensor>
 DFlashWorkerImpl<TargetInput>::run_decode_draft(
     const TargetInput& input,
     TargetInput& validate_input,
-    TargetInput& draft_forward_input) {
+    LlmForwardInput& draft_forward_input) {
   Timer draft_timer;
 
-  auto query_input = make_draft_input(input);
+  auto query_input = make_draft_query_input(input);
   prepare_query_inputs(query_input);
 
   ForwardOutput draft_output =
@@ -535,16 +549,12 @@ void DFlashWorkerImpl<TargetInput>::prepare_validate_inputs(
 
 template <typename TargetInput>
 void DFlashWorkerImpl<TargetInput>::prepare_query_inputs(
-    TargetInput& query_input) {
+    LlmForwardInput& query_input) {
   c10::StreamGuard stream_guard = prepare_stream_->set_stream_guard();
   auto& sampling = query_input.sampling_params;
   query_input.runtime.device_tensors_ready = false;
   auto& input_params = query_input.input_params;
   input_params.embedding.input_embedding = torch::Tensor();
-  if constexpr (std::is_same_v<TargetInput, VlmForwardInput>) {
-    query_input.positions_host = draft_positions_host(query_input);
-    query_input.positions = query_input.positions_host;
-  }
 
   const int32_t num_speculative_tokens = options_.num_speculative_tokens();
   const bool idle_rank = prepare_draft_metadata(query_input);

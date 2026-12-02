@@ -428,8 +428,7 @@ template void build_decode_metadata(VlmModelParams&,
                                     DecodeBuildBuffers&,
                                     const DecodeInputOptions&);
 
-template <typename Input>
-void build_idle_decode_input(Input& input,
+void build_idle_decode_input(LlmForwardInput& input,
                              const DecodeExpansionOptions& decode_options) {
   CHECK_GT(decode_options.query_width, 0);
   const int32_t query_width = decode_options.query_width;
@@ -459,11 +458,6 @@ void build_idle_decode_input(Input& input,
   input.positions = input.positions_host;
   build_decode_metadata(input.input_params, buf, decode_options);
 }
-
-template void build_idle_decode_input(LlmForwardInput&,
-                                      const DecodeExpansionOptions&);
-template void build_idle_decode_input(VlmForwardInput&,
-                                      const DecodeExpansionOptions&);
 
 template <typename Input>
 void build_decode_input(Input& input,

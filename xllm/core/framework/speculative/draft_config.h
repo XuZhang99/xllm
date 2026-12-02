@@ -33,4 +33,8 @@ std::vector<int32_t> read_capture_layer_ids(
     const std::string& model_weights_path,
     bool required = true);
 
+void configure_target_capture_layers(ModelArgs& args,
+                                     const std::string& draft_model_path,
+                                     std::string_view algorithm);
+
 }  // namespace xllm

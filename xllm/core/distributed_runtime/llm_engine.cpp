@@ -190,12 +190,10 @@ bool LLMEngine::init_model(MasterStatus master_status,
   LOG(INFO) << "Initializing model from: " << model_path;
 
   args_ = model_loader->model_args();
-  if (!options_.is_draft_engine() &&
-      SpeculativeConfig::is_block_diffusion_algorithm(
-          options_.speculative_algorithm())) {
-    // Scheduler warmup must use the same auxiliary-state width as the workers.
-    args_.layers_to_capture(
-        read_capture_layer_ids(options_.draft_model_path().value()));
+  if (!options_.is_draft_engine()) {
+    configure_target_capture_layers(args_,
+                                    options_.draft_model_path().value_or(""),
+                                    options_.speculative_algorithm());
   }
 
   // A draft engine is fed token ids and detokenized by the target, so it

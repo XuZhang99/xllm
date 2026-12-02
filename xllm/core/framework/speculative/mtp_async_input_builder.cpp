@@ -55,8 +55,8 @@ torch::Tensor build_shared_cache_slots(const torch::Tensor& shared_block_tables,
       logical_cache_slots >= block_size, slots, torch::full_like(slots, -1));
 }
 #if defined(USE_NPU)
-template <typename Input, typename Source>
-void expand_decode_attention_metadata(Input& draft_input,
+template <typename Source>
+void expand_decode_attention_metadata(LlmForwardInput& draft_input,
                                       const Source& block_table_source,
                                       const torch::Tensor& kv_seq_lens,
                                       int32_t block_size) {
@@ -79,9 +79,9 @@ void expand_decode_attention_metadata(Input& draft_input,
   }
 }
 
-template <typename Input, typename Source>
+template <typename Source>
 void apply_mtp_prepare_output(
-    Input& draft_input,
+    LlmForwardInput& draft_input,
     const Source& block_table_source,
     const kernel::npu::MtpPrepareNextDraftOutput& output,
     bool rebuild_expanded_decode_metadata,
@@ -136,8 +136,7 @@ void apply_mtp_prepare_output(
 
 }  // namespace
 
-template <typename Input>
-void prepare_draft_prefix_from_target(Input& draft_input,
+void prepare_draft_prefix_from_target(LlmForwardInput& draft_input,
                                       const torch::Tensor& accepted_tokens,
                                       const torch::Tensor& target_hidden,
                                       const torch::Tensor& base_positions,
@@ -231,9 +230,9 @@ void prepare_draft_prefix_from_target(Input& draft_input,
   draft_input.runtime.device_tensors_ready = true;
 }
 
-template <typename Input, typename Source>
+template <typename Source>
 void prepare_next_draft_from_accepted_state(
-    Input& draft_input,
+    LlmForwardInput& draft_input,
     const Source& block_table_source,
     const torch::Tensor& accepted_tokens,
     const torch::Tensor& accepted_embeddings,
@@ -327,18 +326,6 @@ void prepare_next_draft_from_accepted_state(
 #endif
 }
 
-template void prepare_draft_prefix_from_target(LlmForwardInput&,
-                                               const torch::Tensor&,
-                                               const torch::Tensor&,
-                                               const torch::Tensor&,
-                                               const torch::Tensor&,
-                                               int32_t);
-template void prepare_draft_prefix_from_target(VlmForwardInput&,
-                                               const torch::Tensor&,
-                                               const torch::Tensor&,
-                                               const torch::Tensor&,
-                                               const torch::Tensor&,
-                                               int32_t);
 template void prepare_next_draft_from_accepted_state(LlmForwardInput&,
                                                      const LlmForwardInput&,
                                                      const torch::Tensor&,
@@ -349,15 +336,6 @@ template void prepare_next_draft_from_accepted_state(LlmForwardInput&,
                                                      bool,
                                                      int32_t);
 template void prepare_next_draft_from_accepted_state(LlmForwardInput&,
-                                                     const VlmForwardInput&,
-                                                     const torch::Tensor&,
-                                                     const torch::Tensor&,
-                                                     const torch::Tensor&,
-                                                     const torch::Tensor&,
-                                                     const torch::Tensor&,
-                                                     bool,
-                                                     int32_t);
-template void prepare_next_draft_from_accepted_state(VlmForwardInput&,
                                                      const VlmForwardInput&,
                                                      const torch::Tensor&,
                                                      const torch::Tensor&,

@@ -238,7 +238,7 @@ VLMMaster::VLMMaster(const Options& options)
     }
   };
   if (use_speculative_engine) {
-    const VLMEngine::ModelInitCallback prepare_draft =
+    const LLMEngine::ModelInitCallback prepare_draft =
         [this](const ModelLoader& model_loader,
                int64_t num_layers,
                int32_t dp_size,

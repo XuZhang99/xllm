@@ -25,6 +25,7 @@ limitations under the License.
 #include "core/common/types.h"
 #include "core/framework/sampling/sampler.h"
 #include "core/framework/sampling/sampling_params.h"
+#include "runtime/llm_worker_impl.h"
 #include "runtime/vlm_forward_params.h"
 #include "util/timer.h"
 #include "util/utils.h"
@@ -36,10 +37,10 @@ std::pair<torch::Tensor, torch::Tensor>
 DSparkWorkerImpl<TargetInput>::run_decode_draft(
     const TargetInput& input,
     TargetInput& validate_input,
-    TargetInput& draft_forward_input) {
+    LlmForwardInput& draft_forward_input) {
   Timer draft_timer;
 
-  auto query_input = make_draft_input(input);
+  auto query_input = make_draft_query_input(input);
   query_input.skip_sampling_for_logits_only = true;
   prepare_query_inputs(query_input);
 

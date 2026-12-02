@@ -159,8 +159,7 @@ void set_token_position_tensors(Input& input,
                                 const std::vector<int32_t>& token_ids,
                                 const std::vector<int32_t>& positions);
 
-template <typename Input>
-void build_idle_decode_input(Input& input,
+void build_idle_decode_input(LlmForwardInput& input,
                              const DecodeExpansionOptions& decode_options);
 
 template <typename Input>
