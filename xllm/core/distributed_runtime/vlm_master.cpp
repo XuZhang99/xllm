@@ -149,9 +149,9 @@ VLMMaster::VLMMaster(const Options& options)
       << "VLM disaggregated PD does not support KV cache PULL.";
   const auto& draft_model_path = options_.draft_model_path();
   const bool use_speculative_engine =
-      SpeculativeConfig::uses_ssm_engine(draft_model_path.value_or(""),
-                                         options_.speculative_algorithm(),
-                                         options_.num_speculative_tokens());
+      SpeculativeConfig::is_enabled(draft_model_path.value_or(""),
+                                    options_.speculative_algorithm(),
+                                    options_.num_speculative_tokens());
   options_.validate(model_type);
   const std::optional<std::string> cp_error = validate_context_parallel_config(
       options_,

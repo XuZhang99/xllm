@@ -75,12 +75,12 @@ LLMMaster::LLMMaster(const Options& options)
   const std::string& model_type = model_args_.model_type();
   options_.validate(model_type);
   options_.enable_mla(model_args_.enable_mla());
-  const bool use_ssm_engine = SpeculativeConfig::uses_ssm_engine(
-      options_.draft_model_path().value_or(""),
-      options_.speculative_algorithm(),
-      options_.num_speculative_tokens());
+  const bool use_speculative_engine =
+      SpeculativeConfig::is_enabled(options_.draft_model_path().value_or(""),
+                                    options_.speculative_algorithm(),
+                                    options_.num_speculative_tokens());
   const EngineType engine_type =
-      use_ssm_engine ? EngineType::SSM : EngineType::LLM;
+      use_speculative_engine ? EngineType::SSM : EngineType::LLM;
   const std::optional<std::string> cp_error = validate_context_parallel_config(
       options_, engine_type, model_type, options_.nnodes());
   CHECK(!cp_error.has_value()) << cp_error.value();
@@ -104,7 +104,7 @@ LLMMaster::LLMMaster(const Options& options)
            "model-based speculative engines only.";
   }
 
-  if (!use_ssm_engine &&
+  if (!use_speculative_engine &&
       (options_.task_type() == "embed" || options_.task_type() == "mm_embed")) {
     options_.enable_schedule_overlap(false);
     LOG(WARNING) << "Force to disable schedule overlap for embedding model, "
@@ -113,7 +113,7 @@ LLMMaster::LLMMaster(const Options& options)
 
   runtime::Options engine_options = create_runtime_options(options_, devices_);
 
-  if (!use_ssm_engine) {
+  if (!use_speculative_engine) {
     llm_engine_ = std::make_unique<LLMEngine>(engine_options);
   } else {
     engine_options.draft_model_path(options_.draft_model_path())

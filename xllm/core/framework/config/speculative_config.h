@@ -59,9 +59,9 @@ class SpeculativeConfig final {
     return boost::iequals(algorithm, "Suffix");
   }
 
-  static bool uses_ssm_engine(std::string_view draft_model_path,
-                              std::string_view algorithm,
-                              int32_t num_speculative_tokens) {
+  static bool is_enabled(std::string_view draft_model_path,
+                         std::string_view algorithm,
+                         int32_t num_speculative_tokens) {
     return !draft_model_path.empty() ||
            (is_suffix_algorithm(algorithm) && num_speculative_tokens > 0);
   }
