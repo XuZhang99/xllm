@@ -40,6 +40,7 @@ DECLARE_string(model_id);
 DECLARE_string(model);
 
 DECLARE_string(backend);
+DECLARE_string(fast_tokenizer_backend);
 
 DECLARE_string(model_impl);
 

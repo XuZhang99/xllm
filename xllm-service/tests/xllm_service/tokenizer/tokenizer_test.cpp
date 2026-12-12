@@ -17,6 +17,13 @@ limitations under the License.
 
 #include <gtest/gtest.h>
 
+#include <cstdlib>
+#include <filesystem>
+#include <fstream>
+
+#include "tokenizer/tokenizer_factory.h"
+#include "tokenizer/tokenizer_pool.h"
+
 namespace xllm_service {
 namespace {
 
@@ -54,6 +61,45 @@ TEST(Tokenizer, EncodeHonorsExplicitFalse) {
   std::vector<int32_t> ids;
   tokenizer.encode("hi", &ids, /*add_special_tokens=*/false);
   EXPECT_FALSE(tokenizer.last_add_special_tokens);
+}
+
+TEST(Tokenizer, FastTokenizerPoolPreservesExportedPadding) {
+  std::string dir =
+      (std::filesystem::temp_directory_path() / "service_tokenizer_XXXXXX")
+          .string();
+  ASSERT_NE(mkdtemp(dir.data()), nullptr);
+  const std::filesystem::path path =
+      std::filesystem::path(dir) / "tokenizer.json";
+  std::ofstream(path) << R"({
+    "version":"1.0",
+    "padding":{"strategy":{"Fixed":3},"direction":"Right","pad_to_multiple_of":null,
+               "pad_id":0,"pad_type_id":0,"pad_token":"<pad>"},
+    "model":{"type":"BPE","vocab":{"<pad>":0,"a":1,"b":2,"ab":3},"merges":["a b"]}
+  })";
+  TokenizerArgs args;
+  TokenizerPool hf(TokenizerFactory::create_tokenizer(dir, &args), /*size=*/2);
+  std::vector<int32_t> expected;
+  ASSERT_TRUE(hf.encode("ab", &expected));
+  EXPECT_EQ(expected, (std::vector<int32_t>{3, 0, 0}));
+#ifdef USE_FASTOKENS
+  TokenizerPool fast(
+      TokenizerFactory::create_tokenizer(dir, &args, /*use_fastokens=*/true),
+      /*size=*/2);
+  for (const std::string& text : std::vector<std::string>{"ab", "ba"}) {
+    std::vector<int32_t> ids;
+    ASSERT_TRUE(hf.encode(text, &expected));
+    ASSERT_TRUE(fast.encode(text, &ids));
+    EXPECT_EQ(ids, expected);
+    EXPECT_EQ(fast.decode(ids, /*skip_special_tokens=*/false),
+              hf.decode(expected, /*skip_special_tokens=*/false));
+  }
+#else
+  EXPECT_DEATH(
+      TokenizerFactory::create_tokenizer(dir, &args, /*use_fastokens=*/true),
+      "USE_FASTOKENS=ON");
+#endif
+  std::filesystem::remove(path);
+  std::filesystem::remove(dir);
 }
 
 }  // namespace xllm_service

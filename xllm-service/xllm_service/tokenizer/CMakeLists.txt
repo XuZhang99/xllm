@@ -1,6 +1,9 @@
 include(cc_library)
 
-add_subdirectory(tokenizers)
+# Use the engine's Rust bridge, while retaining the service's shared library.
+list(PREPEND CMAKE_MODULE_PATH "${XLLM_ROOT}/cmake")
+set(XLLM_TOKENIZERS_SHARED ON)
+add_subdirectory("${XLLM_ROOT}/xllm/core/framework/tokenizer/tokenizers" tokenizers)
 
 cc_library(
   NAME 

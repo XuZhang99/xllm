@@ -147,6 +147,7 @@ Options create_options(const std::string& instance_name, bool is_local) {
       .task_type(model_config.task())
       .draft_model_path(speculative_config.draft_model())
       .backend(model_config.backend())
+      .use_fastokens(model_config.fast_tokenizer_backend() == "fastokens")
       .limit_image_per_prompt(model_config.limit_image_per_prompt())
       .audio_max_upload_file_mb(model_config.audio_max_upload_file_mb())
       .audio_max_decode_duration_s(model_config.audio_max_decode_duration_s())
@@ -410,6 +411,10 @@ int run() {
                  << xllm::get_model_type(model_path);
     }
   }
+
+  CHECK(model_config.fast_tokenizer_backend() != "fastokens" ||
+        model_config.backend() == "llm")
+      << "Fastokens is only supported for the llm backend.";
 
   const std::string local_ip = net::get_local_ip_addr();
   if (service_config.host().empty()) {

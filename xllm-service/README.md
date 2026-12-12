@@ -78,6 +78,8 @@ cmake -S . -B build
 cmake --build build --target xllm_master_serving --parallel 8
 ```
 
+The gateway and engine choose their tokenizers independently. For a supported BPE `tokenizer.json`, add `-DUSE_FASTOKENS=ON` to the CMake configure command and pass `--fast_tokenizer_backend=fastokens` to `xllm_master_serving`. The default is `hf` (Hugging Face). The gateway keeps any padding and truncation in the file. The engine manages both at runtime.
+
 For deployment and configuration, see the [xLLM Service guide](https://docs.xllm-ai.com/en/xllm_service/getting_started/).
 
 ---

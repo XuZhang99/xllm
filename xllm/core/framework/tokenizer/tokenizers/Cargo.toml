@@ -10,3 +10,8 @@ crate-type = ["staticlib"]
 [dependencies]
 tokenizers = { version = "0.21.0", default-features = false, features = ["onig"] }
 unicode-segmentation = "=1.11.0"
+fastokens = { version = "=0.3.6", optional = true, default-features = false }
+serde_json = { version = "1", optional = true }
+
+[features]
+fastokens = ["dep:fastokens", "dep:serde_json"]

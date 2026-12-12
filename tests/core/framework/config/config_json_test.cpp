@@ -226,6 +226,23 @@ std::filesystem::path config_test_file_path() {
   return std::filesystem::path("tests/core/framework/config/config_test.json");
 }
 
+TEST(ConfigJsonTest, FastTokenizerBackendUsesCliOverJson) {
+  google::FlagSaver flag_saver;
+  ModelConfig config;
+  EXPECT_EQ(config.fast_tokenizer_backend(), "hf");
+  const JsonReader json =
+      config::parse_json_string(R"({"fast_tokenizer_backend":"fastokens"})");
+  config.from_json(json);
+  nlohmann::ordered_json serialized;
+  config.append_config_json(serialized);
+  EXPECT_EQ(serialized.at("fast_tokenizer_backend"), "fastokens");
+
+  google::SetCommandLineOption("fast_tokenizer_backend", "hf");
+  config.from_flags();
+  config.from_json(json);
+  EXPECT_EQ(config.fast_tokenizer_backend(), "hf");
+}
+
 TEST(ConfigJsonTest, FromJsonUsesParsedOverrides) {
   const JsonReader json = config::parse_json_string(kInlineConfig);
   google::FlagSaver flag_saver;

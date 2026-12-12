@@ -16,14 +16,16 @@ limitations under the License.
 
 #pragma once
 
-#include "tokenizer.h"
-#include "tokenizers/tokenizers.h"
+#include <tokenizers.h>
+
+#include "tokenizer/tokenizer.h"
 
 namespace xllm_service {
 
 class FastTokenizer : public Tokenizer {
  public:
-  FastTokenizer(const std::string& tokenizer_json_path);
+  explicit FastTokenizer(std::string tokenizer_json_path,
+                         bool use_fastokens = false);
 
   ~FastTokenizer() override;
 
@@ -45,6 +47,7 @@ class FastTokenizer : public Tokenizer {
 
  private:
   std::string tokenizer_json_path_;
+  bool use_fastokens_;
 
   TokenizerHandle handle_ = nullptr;
 };

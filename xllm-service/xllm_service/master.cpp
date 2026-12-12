@@ -207,6 +207,13 @@ int main(int argc, char* argv[]) {
     return -1;
   }
 
+  std::string fast_tokenizer_backend;
+  CHECK(gflags::GetCommandLineOption("fast_tokenizer_backend",
+                                     &fast_tokenizer_backend));
+  CHECK(fast_tokenizer_backend == "hf" || fast_tokenizer_backend == "fastokens")
+      << "Invalid fast_tokenizer_backend: " << fast_tokenizer_backend
+      << ". Expected hf or fastokens.";
+
   xllm_service::Options options;
   options.server_host(FLAGS_server_host)
       .http_port(FLAGS_http_server_port)
@@ -237,6 +244,7 @@ int main(int argc, char* argv[]) {
       .block_size(FLAGS_block_size)
       .kv_events_config_file(FLAGS_kv_events_config_file)
       .tokenizer_path(FLAGS_tokenizer_path)
+      .use_fastokens(fast_tokenizer_backend == "fastokens")
       .internal_api_token(FLAGS_internal_api_token);
 
   xllm_service::Master master(options);

@@ -56,6 +56,8 @@ class Options {
   // model backend
   PROPERTY(std::string, backend);
 
+  PROPERTY(bool, use_fastokens) = false;
+
   // devices for execute model
   PROPERTY(std::vector<torch::Device>, devices);
 

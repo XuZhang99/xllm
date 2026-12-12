@@ -49,6 +49,7 @@ class ModelConfig final {
          "model",
          "model_impl",
          "backend",
+         "fast_tokenizer_backend",
          "task",
          "enable_return_embedding_modality_tags",
          "python_model_path",
@@ -78,6 +79,8 @@ class ModelConfig final {
   PROPERTY(std::string, python_model_path);
 
   PROPERTY(std::string, backend);
+
+  PROPERTY(std::string, fast_tokenizer_backend) = "hf";
 
   PROPERTY(std::string, task) = "generate";
 

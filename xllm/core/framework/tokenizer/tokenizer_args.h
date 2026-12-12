@@ -34,6 +34,8 @@ struct TokenizerArgs {
   // "tiktoken", and "rwkv".
   PROPERTY(std::string, tokenizer_type) = "sentencepiece";
 
+  PROPERTY(bool, use_fastokens) = false;
+
   // Vocab file name.
   PROPERTY(std::string, vocab_file) = "tokenizer.model";
 

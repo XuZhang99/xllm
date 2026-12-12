@@ -14,7 +14,7 @@ See the License for the specific language governing permissions and
 limitations under the License.
 ==============================================================================*/
 
-#include "framework/tokenizer/fast_tokenizer.h"
+#include "core/framework/tokenizer/fast_tokenizer.h"
 
 #include <gtest/gtest.h>
 
@@ -28,8 +28,9 @@ limitations under the License.
 #include <utility>
 #include <vector>
 
-#include "framework/tokenizer/tokenizer_args.h"
-#include "framework/tokenizer/tokenizer_proxy.h"
+#include "core/framework/tokenizer/tokenizer_args.h"
+#include "core/framework/tokenizer/tokenizer_factory.h"
+#include "core/framework/tokenizer/tokenizer_proxy.h"
 
 namespace xllm {
 namespace {
@@ -673,5 +674,110 @@ TEST_F(FastTokenizerTest, IgnoreTokenizerJsonPaddingAndTruncation) {
       << "FastTokenizer should ignore tokenizer.json padding/truncation.";
   EXPECT_EQ(ids[0], 2);
 }
+
+TEST_F(FastTokenizerTest, HfBatchStopsAtInvalidUtf8) {
+  TokenizerArgs args;
+  args.vocab_file(tokenizer_json_path_.string());
+  FastTokenizer tokenizer(args);
+  std::vector<std::vector<int32_t>> ids;
+  EXPECT_FALSE(tokenizer.batch_encode({"hello", "\xff", "world"},
+                                      &ids,
+                                      /*add_special_tokens=*/false));
+  EXPECT_EQ(ids, (std::vector<std::vector<int32_t>>{{2}}));
+}
+
+TEST_F(FastTokenizerTest, FastokensRequiresSupportedBpe) {
+  TokenizerArgs args;
+  args.use_fastokens(true);
+  args.vocab_file(tokenizer_json_path_.string());
+  EXPECT_DEATH(TokenizerFactory::create_tokenizer(test_dir_.string(), args),
+               "Fastokens requires a BPE tokenizer.json");
+
+  args.tokenizer_type("fast");
+#ifdef USE_FASTOKENS
+  // Whitespace is supported by HF but not by Fastokens 0.3.6.
+  EXPECT_DEATH(TokenizerFactory::create_tokenizer(test_dir_.string(), args),
+               "Whitespace");
+  std::ofstream(tokenizer_json_path_) << R"({"model":{"type":"WordPiece"}})";
+  EXPECT_DEATH(TokenizerFactory::create_tokenizer(test_dir_.string(), args),
+               "Fastokens requires a BPE tokenizer.json");
+#else
+  EXPECT_DEATH(TokenizerFactory::create_tokenizer(test_dir_.string(), args),
+               "USE_FASTOKENS=ON");
+#endif
+}
+
+#ifdef USE_FASTOKENS
+TEST_F(FastTokenizerTest, FastokensMatchesHfThroughProxyAndClone) {
+  std::ifstream input(tokenizer_json_path_);
+  auto json = nlohmann::json::parse(input);
+  json["pre_tokenizer"] = nullptr;
+  json["truncation"] = {{"direction", "Right"},
+                        {"max_length", 3},
+                        {"strategy", "LongestFirst"},
+                        {"stride", 0}};
+  json["padding"] = {{"strategy", {{"Fixed", 3}}},
+                     {"direction", "Right"},
+                     {"pad_to_multiple_of", nullptr},
+                     {"pad_id", 0},
+                     {"pad_type_id", 0},
+                     {"pad_token", "<|bos|>"}};
+  json["post_processor"] = nlohmann::json::parse(R"({
+    "type": "TemplateProcessing",
+    "single": [{"SpecialToken":{"id":"<|bos|>","type_id":0}},
+               {"Sequence":{"id":"A","type_id":0}}],
+    "pair": [{"Sequence":{"id":"A","type_id":0}},
+             {"Sequence":{"id":"B","type_id":1}}],
+    "special_tokens": {"<|bos|>":{"id":"<|bos|>","ids":[0],"tokens":["<|bos|>"]}}
+  })");
+  std::ofstream(tokenizer_json_path_) << json;
+  TokenizerArgs args;
+  args.tokenizer_type("fast").vocab_file(tokenizer_json_path_.string());
+  args.add_eos_token(true).eos_token("<|eos|>");
+  FastTokenizer hf(args);
+  args.use_fastokens(true);
+  auto proxy = TokenizerFactory::create_tokenizer(test_dir_.string(), args);
+  auto tokenizer = proxy->clone();
+  EXPECT_FALSE(tokenizer->parallel_batch_encode_enabled());
+  EXPECT_EQ(tokenizer->vocab_size(), hf.vocab_size());
+  EXPECT_EQ(tokenizer->token_to_id("<|eos|>"), 1);
+  EXPECT_EQ(tokenizer->id_to_token(1), "<|eos|>");
+  EXPECT_FALSE(tokenizer->token_to_id("missing").has_value());
+  EXPECT_TRUE(tokenizer->id_to_token(999).empty());
+
+  const std::vector<std::string> texts = {
+      "hello", "hello<|eos|>", "hellohelloworldtest", ""};
+  for (bool add : {false, true}) {
+    std::vector<std::vector<int32_t>> ids;
+    ASSERT_TRUE(tokenizer->batch_encode(texts, &ids, add));
+    ASSERT_EQ(ids.size(), texts.size());
+    for (size_t i = 0; i < texts.size(); ++i) {
+      std::vector<int32_t> expected;
+      ASSERT_TRUE(hf.encode(texts[i], &expected, add));
+      EXPECT_EQ(ids[i], expected);
+      for (bool skip : {false, true}) {
+        EXPECT_EQ(tokenizer->decode(ids[i], skip), hf.decode(expected, skip));
+      }
+    }
+  }
+
+  std::vector<std::vector<int32_t>> prefix;
+  EXPECT_FALSE(tokenizer->batch_encode({"hello", "\xff", "world"},
+                                       &prefix,
+                                       /*add_special_tokens=*/false));
+  EXPECT_EQ(prefix, (std::vector<std::vector<int32_t>>{{2}}));
+}
+
+TEST_F(FastTokenizerTest, FastokensPreservesByteLevelPieces) {
+  TokenizerArgs args;
+  args.vocab_file(CreateByteLevelTokenizerJson(tokenizer_json_path_.string()));
+  args.use_fastokens(true);
+  FastTokenizer tokenizer(args);
+  EXPECT_EQ(tokenizer.decode_token(7), "\xc3");
+  EXPECT_EQ(tokenizer.decode_token(8), "\xa9");
+  const std::vector<int32_t> ids = {7, 8};
+  EXPECT_EQ(tokenizer.decode(ids, /*skip_special_tokens=*/false), "é");
+}
+#endif
 
 }  // namespace xllm

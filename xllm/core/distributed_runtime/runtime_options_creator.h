@@ -39,6 +39,7 @@ inline runtime::Options create_runtime_options(
       .extension_impl(options.extension_impl())
       .devices(std::move(devices))
       .backend(options.backend())
+      .use_fastokens(options.use_fastokens())
       .max_memory_utilization(options.max_memory_utilization())
       .enable_prefix_cache(options.enable_prefix_cache())
       .indexer_cache_dtype(options.indexer_cache_dtype())
