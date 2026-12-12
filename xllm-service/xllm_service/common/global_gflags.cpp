@@ -125,8 +125,7 @@ DEFINE_int32(block_size,
 DEFINE_string(tokenizer_path, "", "tokenizer config path.");
 DEFINE_string(fast_tokenizer_backend,
               "hf",
-              "Backend for tokenizer.json: hf or fastokens (BPE only, "
-              "requires -DUSE_FASTOKENS=ON).");
+              "Backend for tokenizer.json: hf or fastokens (BPE only).");
 
 DEFINE_string(
     kv_events_config_file,

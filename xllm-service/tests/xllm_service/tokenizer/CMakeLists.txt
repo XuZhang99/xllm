@@ -5,8 +5,6 @@ cc_test(
     tokenizer_test
   SRCS
     tokenizer_test.cpp
-  COPTS
-    $<$<BOOL:${USE_FASTOKENS}>:-DUSE_FASTOKENS>
   DEPS
     :tokenizer
     GTest::gtest_main

@@ -694,20 +694,14 @@ TEST_F(FastTokenizerTest, FastokensRequiresSupportedBpe) {
                "Fastokens requires a BPE tokenizer.json");
 
   args.tokenizer_type("fast");
-#ifdef USE_FASTOKENS
   // Whitespace is supported by HF but not by Fastokens 0.3.6.
   EXPECT_DEATH(TokenizerFactory::create_tokenizer(test_dir_.string(), args),
                "Whitespace");
   std::ofstream(tokenizer_json_path_) << R"({"model":{"type":"WordPiece"}})";
   EXPECT_DEATH(TokenizerFactory::create_tokenizer(test_dir_.string(), args),
                "Fastokens requires a BPE tokenizer.json");
-#else
-  EXPECT_DEATH(TokenizerFactory::create_tokenizer(test_dir_.string(), args),
-               "USE_FASTOKENS=ON");
-#endif
 }
 
-#ifdef USE_FASTOKENS
 TEST_F(FastTokenizerTest, FastokensMatchesHfThroughProxyAndClone) {
   std::ifstream input(tokenizer_json_path_);
   auto json = nlohmann::json::parse(input);
@@ -778,6 +772,5 @@ TEST_F(FastTokenizerTest, FastokensPreservesByteLevelPieces) {
   const std::vector<int32_t> ids = {7, 8};
   EXPECT_EQ(tokenizer.decode(ids, /*skip_special_tokens=*/false), "é");
 }
-#endif
 
 }  // namespace xllm

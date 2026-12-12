@@ -6,7 +6,6 @@ use tokenizers::{Result, Tokenizer};
 
 enum Backend {
     Hf(Tokenizer),
-    #[cfg(feature = "fastokens")]
     Fastokens(fastokens::Tokenizer),
 }
 
@@ -16,23 +15,17 @@ impl Backend {
         // The engine owns padding and truncation. The gateway historically
         // honors both policies from tokenizer.json.
         if use_fastokens {
-            #[cfg(not(feature = "fastokens"))]
-            return Err("Fastokens requires a build with -DUSE_FASTOKENS=ON".into());
-
-            #[cfg(feature = "fastokens")]
-            {
-                // from_file would also merge added tokens from tokenizer_config.json.
-                let json: serde_json::Value = serde_json::from_slice(&bytes)?;
-                if json["model"]["type"] != "BPE" {
-                    return Err("Fastokens requires a BPE tokenizer.json".into());
-                }
-                let mut tokenizer = fastokens::Tokenizer::from_json(json)?;
-                if !keep_json_settings {
-                    tokenizer.set_padding(None);
-                    tokenizer.set_truncation(None);
-                }
-                return Ok(Self::Fastokens(tokenizer));
+            // from_file would also merge added tokens from tokenizer_config.json.
+            let json: serde_json::Value = serde_json::from_slice(&bytes)?;
+            if json["model"]["type"] != "BPE" {
+                return Err("Fastokens requires a BPE tokenizer.json".into());
             }
+            let mut tokenizer = fastokens::Tokenizer::from_json(json)?;
+            if !keep_json_settings {
+                tokenizer.set_padding(None);
+                tokenizer.set_truncation(None);
+            }
+            return Ok(Self::Fastokens(tokenizer));
         }
 
         let mut tokenizer = Tokenizer::from_bytes(bytes)?;
@@ -47,7 +40,6 @@ impl Backend {
         let text = str::from_utf8(input)?;
         match self {
             Self::Hf(t) => Ok(t.encode(text, add_special_tokens)?.get_ids().to_vec()),
-            #[cfg(feature = "fastokens")]
             Self::Fastokens(t) => Ok(t.encode_with_special_tokens(text, add_special_tokens)?),
         }
     }
@@ -55,7 +47,6 @@ impl Backend {
     fn decode(&self, ids: &[u32], skip_special_tokens: bool) -> Result<String> {
         match self {
             Self::Hf(t) => t.decode(ids, skip_special_tokens),
-            #[cfg(feature = "fastokens")]
             // HF joins tokens with spaces when tokenizer.json has no decoder.
             Self::Fastokens(t) if t.decoder().is_none() => Ok(ids
                 .iter()
@@ -64,7 +55,6 @@ impl Backend {
                 .filter_map(|id| t.id_to_token(id))
                 .collect::<Vec<_>>()
                 .join(" ")),
-            #[cfg(feature = "fastokens")]
             Self::Fastokens(t) => Ok(t.decode(ids, skip_special_tokens)?),
         }
     }
@@ -165,7 +155,6 @@ extern "C" fn tokenizers_encode_batch(
     unsafe {
         let tokenizer = match &(*handle).backend {
             Backend::Hf(t) => t,
-            #[cfg(feature = "fastokens")]
             Backend::Fastokens(_) => return 0,
         };
         let mut texts = Vec::with_capacity(num_seqs);
@@ -243,7 +232,6 @@ extern "C" fn tokenizers_get_vocab_size(handle: *mut TokenizerWrapper, size: *mu
     unsafe {
         *size = match &(*handle).backend {
             Backend::Hf(t) => t.get_vocab_size(true),
-            #[cfg(feature = "fastokens")]
             Backend::Fastokens(t) => t.vocab_size(),
         };
     }
@@ -263,7 +251,6 @@ extern "C" fn tokenizers_id_to_token(
                 wrapper.id_to_token_result = t.id_to_token(id).unwrap_or_default();
                 wrapper.id_to_token_result.as_str()
             }
-            #[cfg(feature = "fastokens")]
             Backend::Fastokens(t) => t.id_to_token(id).unwrap_or_default(),
         };
         *out_cstr = token.as_ptr();
@@ -282,7 +269,6 @@ extern "C" fn tokenizers_token_to_id(
         let token: &str = &String::from_utf8_lossy(input_slice(token, len));
         let id = match &(*handle).backend {
             Backend::Hf(t) => t.token_to_id(token),
-            #[cfg(feature = "fastokens")]
             Backend::Fastokens(t) => t.token_to_id(token),
         };
         *out_id = match id {

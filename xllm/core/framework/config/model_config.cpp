@@ -39,8 +39,7 @@ DEFINE_string(
 
 DEFINE_string(fast_tokenizer_backend,
               "hf",
-              "Backend for tokenizer.json: hf or fastokens (BPE only, "
-              "requires -DUSE_FASTOKENS=ON).");
+              "Backend for tokenizer.json: hf or fastokens (BPE only).");
 
 DEFINE_string(model_impl,
               "",

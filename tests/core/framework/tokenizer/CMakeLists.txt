@@ -2,13 +2,10 @@ include(cc_test)
 
 cc_test(
   CPU_ONLY
-  DISCOVER_TESTS
   NAME
     fast_tokenizer_test
   SRCS
     fast_tokenizer_test.cpp
-  COPTS
-    $<$<BOOL:${USE_FASTOKENS}>:-DUSE_FASTOKENS>
   DEPS
     :tokenizer
     glog::glog

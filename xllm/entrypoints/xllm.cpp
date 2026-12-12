@@ -413,8 +413,8 @@ int run() {
   }
 
   CHECK(model_config.fast_tokenizer_backend() != "fastokens" ||
-        model_config.backend() == "llm")
-      << "Fastokens is only supported for the llm backend.";
+        model_config.backend() == "llm" || model_config.backend() == "vlm")
+      << "Fastokens requires the llm or vlm backend.";
 
   const std::string local_ip = net::get_local_ip_addr();
   if (service_config.host().empty()) {

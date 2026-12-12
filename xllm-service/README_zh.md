@@ -70,8 +70,6 @@ cmake -S . -B build
 cmake --build build --target xllm_master_serving --parallel 8
 ```
 
-网关和引擎分别选择分词后端，默认为 `hf`（Hugging Face）。如需对受支持的 BPE `tokenizer.json` 启用 Fastokens，在上面的 CMake 配置命令中添加 `-DUSE_FASTOKENS=ON`，启动 `xllm_master_serving` 时添加 `--fast_tokenizer_backend=fastokens`。网关保留文件中的填充和截断配置，引擎由运行时管理这两项策略。
-
 部署和配置请参阅 [xLLM Service 中文指南](https://docs.xllm-ai.com/zh/xllm_service/getting_started/)。
 
 ---

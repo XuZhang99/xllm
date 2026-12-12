@@ -38,7 +38,7 @@ xLLM uses gflags to manage service startup parameters. `--model <PATH>` is the o
 | `model_id` | `string` | `""` | Hugging Face model name, not a path. |
 | `model` | `string` | `""` | Hugging Face model name or model path. |
 | `backend` | `string` | `""` | Backend model type: `llm` for text-only models, `vlm` for multimodal models, or `dit` for diffusion models. |
-| `fast_tokenizer_backend` | `string` | `"hf"` | Select the tokenizer.json backend for text LLMs. The default uses Hugging Face. For supported BPE models, build with `CMAKE_ARGS="-DUSE_FASTOKENS=ON" python setup.py install` and pass `--fast_tokenizer_backend=fastokens`. Unsupported configurations fail at startup. |
+| `fast_tokenizer_backend` | `string` | `"hf"` | Choose the `tokenizer.json` backend for LLMs and VLMs. Both backends are built by default. Use `hf` (Hugging Face) or pass `--fast_tokenizer_backend=fastokens` for supported BPE models. VLMs keep their image and video processing. Unsupported tokenizer configurations fail at startup. |
 | `task` | `string` | `"generate"` | Model task, for example `generate`, `embed`, or `mm_embed`. |
 | `enable_return_embedding_modality_tags` | `bool` | `false` | Whether full sequence embeddings include per-token modality tags. |
 | `limit_image_per_prompt` | `int32` | `8` | Maximum number of images per prompt. Only applies to multimodal models. |

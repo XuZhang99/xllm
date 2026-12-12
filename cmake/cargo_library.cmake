@@ -8,7 +8,7 @@ function(cargo_library)
       CARGO # prefix
       "SHARED" # options
       "NAME" # one value args
-      "HDRS;FEATURES;ENV" # multi value args
+      "HDRS;ENV" # multi value args
       ${ARGN}
   )
 
@@ -65,15 +65,7 @@ function(cargo_library)
     list(APPEND CARGO_ARGS "--release")
   endif()
 
-  if(CARGO_FEATURES)
-    list(JOIN CARGO_FEATURES "," FEATURES)
-    list(APPEND CARGO_ARGS --features "${FEATURES}")
-  endif()
-
   file(GLOB_RECURSE LIB_SOURCES CONFIGURE_DEPENDS "src/*.rs")
-  # Makefile generators do not track command line changes on feature toggles.
-  set(CARGO_OPTIONS "${CMAKE_CURRENT_BINARY_DIR}/cargo-options.txt")
-  file(GENERATE OUTPUT "${CARGO_OPTIONS}" CONTENT "${CARGO_ARGS};${CARGO_ENV}")
 
   set(CARGO_ENV_COMMAND ${CMAKE_COMMAND} -E env ${CARGO_ENV} "CARGO_TARGET_DIR=${CMAKE_CURRENT_BINARY_DIR}")
 
@@ -92,7 +84,7 @@ function(cargo_library)
       OUTPUT ${LIB_FILE}
       COMMAND ${CARGO_ENV_COMMAND} ${CARGO_EXECUTABLE} ARGS ${CARGO_ARGS}
       WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
-      DEPENDS ${LIB_SOURCES} Cargo.toml "${CARGO_OPTIONS}"
+      DEPENDS ${LIB_SOURCES} Cargo.toml
       COMMENT "Building cargo library ${LIB_FILE}"
   )
   add_custom_target(${CARGO_NAME}_target ALL DEPENDS ${LIB_FILE})

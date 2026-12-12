@@ -81,7 +81,6 @@ TEST(Tokenizer, FastTokenizerPoolPreservesExportedPadding) {
   std::vector<int32_t> expected;
   ASSERT_TRUE(hf.encode("ab", &expected));
   EXPECT_EQ(expected, (std::vector<int32_t>{3, 0, 0}));
-#ifdef USE_FASTOKENS
   TokenizerPool fast(
       TokenizerFactory::create_tokenizer(dir, &args, /*use_fastokens=*/true),
       /*size=*/2);
@@ -93,11 +92,6 @@ TEST(Tokenizer, FastTokenizerPoolPreservesExportedPadding) {
     EXPECT_EQ(fast.decode(ids, /*skip_special_tokens=*/false),
               hf.decode(expected, /*skip_special_tokens=*/false));
   }
-#else
-  EXPECT_DEATH(
-      TokenizerFactory::create_tokenizer(dir, &args, /*use_fastokens=*/true),
-      "USE_FASTOKENS=ON");
-#endif
   std::filesystem::remove(path);
   std::filesystem::remove(dir);
 }
