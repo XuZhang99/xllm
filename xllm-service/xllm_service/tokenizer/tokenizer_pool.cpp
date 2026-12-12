@@ -43,14 +43,18 @@ TokenizerPool::TokenizerPool(std::unique_ptr<Tokenizer> tokenizer,
                              size_t size) {
   CHECK(tokenizer != nullptr);
   CHECK_GT(size, 0);
-  for (size_t index = 1; index < size; ++index) {
-    auto instance = tokenizer->clone();
+  for (size_t index = 0; index < size; ++index) {
+    auto instance =
+        index + 1 == size ? std::move(tokenizer) : tokenizer->clone();
     CHECK(instance != nullptr);
-    instance->warmup();
+    // Tokenizer::warmup initializes proxy state only. Exercise each concrete
+    // instance in both decode modes before its first lease.
+    std::vector<int32_t> ids;
+    CHECK(instance->encode("warmup", &ids));
+    (void)instance->decode(ids, /*skip_special_tokens=*/false);
+    (void)instance->decode(ids, /*skip_special_tokens=*/true);
     available_.push(std::move(instance));
   }
-  tokenizer->warmup();
-  available_.push(std::move(tokenizer));
 }
 
 TokenizerPool::Lease TokenizerPool::acquire() const {

@@ -90,8 +90,6 @@ project("xllm_service" LANGUAGES C CXX)
 set(XLLM_THIRD_PARTY_DIR "${XLLM_ROOT}/third_party")
 
 list(APPEND CMAKE_MODULE_PATH ${PROJECT_SOURCE_DIR}/cmake)
-enable_language(Rust)
-find_package(Rust REQUIRED)
 
 # include custom cmake modules
 include(static_analyzers)
@@ -115,7 +113,7 @@ find_package(gRPC CONFIG REQUIRED)
 find_package(GTest CONFIG REQUIRED)
 find_package(nlohmann_json CONFIG REQUIRED)
 find_package(ZeroMQ CONFIG REQUIRED)
-find_package(XLLMCommon CONFIG REQUIRED COMPONENTS Base)
+find_package(XLLMCommon CONFIG REQUIRED COMPONENTS Base Tokenizer)
 add_compile_definitions(_GLIBCXX_USE_CXX11_ABI=${XLLMCommon_CXX11_ABI})
 
 if (USE_CXX11_ABI)

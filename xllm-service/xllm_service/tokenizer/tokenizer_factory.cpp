@@ -13,37 +13,30 @@ See the License for the specific language governing permissions and
 limitations under the License.
 ==============================================================================*/
 
-#include "tokenizer_factory.h"
+#include "tokenizer/tokenizer_factory.h"
 
-#include <filesystem>
+#include <utility>
 
-#include "tokenizer_args.h"
+#include "core/framework/tokenizer/tokenizer_config.h"
+#include "core/framework/tokenizer/tokenizer_factory.h"
 
 namespace xllm_service {
 
 std::unique_ptr<Tokenizer> TokenizerFactory::create_tokenizer(
     const std::string& model_weights_path,
     TokenizerArgs* tokenizer_args) {
-  load_tokenizer_args(model_weights_path, *tokenizer_args);
-
-  const std::string tokenizer_json_path =
-      model_weights_path + "/tokenizer.json";
-  if (std::filesystem::exists(tokenizer_json_path)) {
-    // 1. fast tokenizer
-    LOG(INFO) << "Create fast tokenizer.";
-    return std::make_unique<FastTokenizer>(tokenizer_json_path);
-  } else if (tokenizer_args->tokenizer_type() == "tiktoken" ||
-             tokenizer_args->tokenizer_class() == "TikTokenTokenizer") {
-    // 2. create tiktoken tokenizer
-    LOG(INFO) << "Create Tiktoken tokenizer.";
-    return std::make_unique<TiktokenTokenizer>(model_weights_path,
-                                               *tokenizer_args);
-  } else {
-    // 3. create sentencepiece tokenizer
-    LOG(INFO) << "Create SentencePiece tokenizer.";
-    return std::make_unique<SentencePieceTokenizer>(model_weights_path,
-                                                    *tokenizer_args);
+  if (!xllm::load_tokenizer_config(model_weights_path, tokenizer_args)) {
+    return nullptr;
   }
+
+  // The gateway relies on the tokenizer.json post-processor for special
+  // tokens. Keep the original BOS/EOS settings for template rendering.
+  TokenizerArgs encoding_args = *tokenizer_args;
+  if (encoding_args.tokenizer_type() == "fast") {
+    encoding_args.add_bos_token(false).add_eos_token(false);
+  }
+  return xllm::TokenizerFactory::create_tokenizer(
+      model_weights_path, std::move(encoding_args), /*proxy=*/false);
 }
 
 }  // namespace xllm_service

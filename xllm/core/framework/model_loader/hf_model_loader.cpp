@@ -29,7 +29,6 @@ limitations under the License.
 #include <boost/algorithm/string.hpp>
 #include <charconv>
 #include <filesystem>
-#include <fstream>
 #include <limits>
 #include <optional>
 #include <string>
@@ -43,11 +42,9 @@ limitations under the License.
 #include "core/framework/config/model_config.h"
 #include "core/framework/model_loader/hf_model_args.h"
 #include "core/framework/state_dict/safetensors/safetensors.h"
-#include "core/framework/tokenizer/fast_tokenizer.h"
-#include "core/framework/tokenizer/sentencepiece_tokenizer.h"
-#include "core/framework/tokenizer/tiktoken_tokenizer.h"
 #include "core/framework/tokenizer/tokenizer.h"
 #include "core/framework/tokenizer/tokenizer_args.h"
+#include "core/framework/tokenizer/tokenizer_config.h"
 #include "core/framework/tokenizer/tokenizer_factory.h"
 #include "core/kv_cache/layout/flashinfer_cache_layout.h"
 #include "core/platform/device.h"
@@ -589,84 +586,19 @@ bool HFModelLoader::load_quant_args(const JsonReader& reader) {
   return true;
 }
 
-namespace {
-std::optional<std::string> load_chat_template_file(const std::string& dir) {
-  // chat_template.json
-  const std::string chat_template_path = dir + "/chat_template.json";
-  JsonReader reader;
-  if (reader.parse(chat_template_path);
-      auto v = reader.value<std::string>("chat_template")) {
-    return v;
-  }
-  // chat_template.jinja
-  const std::string raw_chat_template_path = dir + "/chat_template.jinja";
-  std::ifstream file(raw_chat_template_path);
-  if (file.is_open()) {
-    std::ostringstream content;
-    content << file.rdbuf();
-    file.close();
-    return content.str();
-  }
-  return std::nullopt;
-}
-}  // namespace
-
 bool HFModelLoader::load_tokenizer_args() {
-  // tokenizer args from tokenizer_config.json
   JsonReader tokenizer_reader;
-  const std::string tokenizer_args_file_path =
-      model_weights_path_ + "/tokenizer_config.json";
-
-  // check if tokenizer.json exists, if exists, set the tokenizer type to fast
-  const std::string tokenizer_json_path =
-      model_weights_path_ + "/tokenizer.json";
-  if (std::filesystem::exists(tokenizer_json_path)) {
-    tokenizer_args_.tokenizer_type() = "fast";
-    tokenizer_args_.vocab_file() = tokenizer_json_path;
-  }
-
-  if (tokenizer_reader.parse(tokenizer_args_file_path)) {
-    // read chat template if exists
-    if (auto v = load_chat_template_file(model_weights_path_)) {
-      tokenizer_args_.chat_template() = v.value();
-    } else if (auto v = tokenizer_reader.value<std::string>("chat_template")) {
-      tokenizer_args_.chat_template() = v.value();
-    }
-    if (auto v = tokenizer_reader.value<bool>("add_bos_token")) {
-      tokenizer_args_.add_bos_token() = v.value();
-    }
-    if (auto v = tokenizer_reader.value<bool>("add_eos_token")) {
-      tokenizer_args_.add_eos_token() = v.value();
-    }
-    if (auto v = tokenizer_reader.value<std::string>("tokenizer_class")) {
-      tokenizer_args_.tokenizer_class() = v.value();
-    }
-    // read bos_token
-    if (auto v = tokenizer_reader.value<std::string>("bos_token.content")) {
-      tokenizer_args_.bos_token() = v.value();
-    } else if (auto v = tokenizer_reader.value<std::string>("bos_token")) {
-      tokenizer_args_.bos_token() = v.value();
-    }
-    // read eos_token
-    if (auto v = tokenizer_reader.value<std::string>("eos_token.content")) {
-      tokenizer_args_.eos_token() = v.value();
-    } else if (auto v = tokenizer_reader.value<std::string>("eos_token")) {
-      tokenizer_args_.eos_token() = v.value();
-    }
-    // read pad_token
-    if (auto v = tokenizer_reader.value<std::string>("pad_token.content")) {
-      tokenizer_args_.pad_token() = v.value();
-    } else if (auto v = tokenizer_reader.value<std::string>("pad_token")) {
-      tokenizer_args_.pad_token() = v.value();
-    }
+  if (!load_tokenizer_config(
+          model_weights_path_, &tokenizer_args_, &tokenizer_reader)) {
+    return false;
   }
 
   auto tokenizer_args_loader =
       ModelRegistry::get_tokenizer_args_loader(args_.model_type());
   if (tokenizer_args_loader &&
       !tokenizer_args_loader(tokenizer_reader, &tokenizer_args_)) {
-    LOG(ERROR) << "Failed to load tokenizer args from "
-               << tokenizer_args_file_path;
+    LOG(ERROR) << "Failed to load tokenizer args from " << model_weights_path_
+               << "/tokenizer_config.json";
     return false;
   }
 

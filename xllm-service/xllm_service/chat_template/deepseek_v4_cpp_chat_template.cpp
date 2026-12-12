@@ -21,7 +21,6 @@ limitations under the License.
 #include "core/common/message.h"
 #include "core/common/types.h"
 #include "framework/chat_template/deepseek_v4_cpp_template.h"
-#include "framework/tokenizer/tokenizer_args.h"
 
 // <torch/torch.h> (via message.h) defines c10's own LOG macro, but we don't
 // link libtorch. Restore glog's LOG macro for our logging.
@@ -31,20 +30,6 @@ limitations under the License.
 
 namespace xllm_service {
 namespace {
-
-// Copies the service TokenizerArgs onto the upstream one (V4 only reads
-// bos_token, but we copy all same-named string fields).
-xllm::TokenizerArgs to_xllm_tokenizer_args(const TokenizerArgs& args) {
-  xllm::TokenizerArgs out;
-  out.chat_template(args.chat_template());
-  out.add_bos_token(args.add_bos_token());
-  out.add_eos_token(args.add_eos_token());
-  out.bos_token(args.bos_token());
-  out.eos_token(args.eos_token());
-  out.pad_token(args.pad_token());
-  out.tokenizer_class(args.tokenizer_class());
-  return out;
-}
 
 xllm::Message to_xllm_message(const Message& msg) {
   // Flatten vector content to text; upstream get_text_content drops vectors.
@@ -93,8 +78,7 @@ std::vector<xllm::JsonTool> to_xllm_tools(const std::vector<JsonTool>& tools) {
 }  // namespace
 
 DeepseekV4CppChatTemplate::DeepseekV4CppChatTemplate(const TokenizerArgs& args)
-    : impl_(std::make_unique<xllm::DeepseekV4CppTemplate>(
-          to_xllm_tokenizer_args(args))) {
+    : impl_(std::make_unique<xllm::DeepseekV4CppTemplate>(args)) {
   LOG(INFO) << "DeepSeek V4 cpp chat template initialized.";
 }
 

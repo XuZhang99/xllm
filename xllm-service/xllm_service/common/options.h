@@ -18,7 +18,7 @@ limitations under the License.
 #include <cstdint>
 #include <string>
 
-#include "common/macros.h"
+#include "core/common/macros.h"
 
 namespace xllm_service {
 

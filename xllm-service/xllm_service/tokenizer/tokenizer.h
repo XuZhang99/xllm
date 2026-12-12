@@ -15,48 +15,12 @@ limitations under the License.
 ==============================================================================*/
 
 #pragma once
-#include <glog/logging.h>
 
-#include <cstdint>
-#include <memory>
-#include <optional>
-#include <string>
-#include <vector>
-
-#include "core/util/slice.h"
+#include "core/framework/tokenizer/tokenizer.h"
 
 namespace xllm_service {
 
 using xllm::Slice;
-
-class Tokenizer {
- public:
-  virtual ~Tokenizer() = default;
-
-  virtual bool encode(const std::string_view& text,
-                      std::vector<int32_t>* ids,
-                      bool add_special_tokens = true) const = 0;
-
-  virtual std::string decode(const Slice<int32_t>& ids,
-                             bool skip_special_tokens) const = 0;
-
-  virtual std::optional<int32_t> token_to_id(
-      const std::string_view& token) const = 0;
-
-  virtual std::string id_to_token(int32_t id) const = 0;
-
-  virtual size_t vocab_size() const = 0;
-
-  // Exercise both directions before this instance is made available to
-  // requests.
-  virtual void warmup() const {
-    std::vector<int32_t> ids;
-    CHECK(encode("warmup", &ids));
-    (void)decode(ids, /*skip_special_tokens=*/false);
-    (void)decode(ids, /*skip_special_tokens=*/true);
-  }
-
-  virtual std::unique_ptr<Tokenizer> clone() const = 0;
-};
+using xllm::Tokenizer;
 
 }  // namespace xllm_service

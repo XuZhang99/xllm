@@ -52,8 +52,7 @@ function(proto_library)
   )
   target_include_directories(${PROTO_LIB_NAME}
     PUBLIC 
-      ${Protobuf_INCLUDE_DIRS}
-      ${CMAKE_CURRENT_BINARY_DIR}
+      "$<BUILD_INTERFACE:${CMAKE_CURRENT_BINARY_DIR}>"
   )
   target_compile_options(${PROTO_LIB_NAME} 
     PRIVATE 

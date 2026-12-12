@@ -4,6 +4,8 @@ get_filename_component(xllm_root "${CMAKE_CURRENT_SOURCE_DIR}/../.." ABSOLUTE)
 set(xllm_src "${xllm_root}/xllm")
 if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
   project(XLLMCommon LANGUAGES CXX)
+  list(APPEND CMAKE_MODULE_PATH "${xllm_root}/cmake")
+  find_package(Rust REQUIRED)
   option(USE_CXX11_ABI "Use the C++11 libstdc++ ABI" ON)
   find_package(absl CONFIG REQUIRED)
   find_package(glog CONFIG REQUIRED)
@@ -21,6 +23,9 @@ else()
   set_property(DIRECTORY PROPERTY INCLUDE_DIRECTORIES "")
 endif()
 
+find_package(Threads REQUIRED)
+find_package(Protobuf CONFIG REQUIRED)
+find_package(re2 CONFIG REQUIRED)
 include(CMakePackageConfigHelpers)
 set(common_package_dir lib/cmake/XLLMCommon)
 if(USE_CXX11_ABI)
@@ -28,6 +33,10 @@ if(USE_CXX11_ABI)
 else()
   set(common_abi 0)
 endif()
+
+add_compile_definitions(_GLIBCXX_USE_CXX11_ABI=${common_abi})
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_POSITION_INDEPENDENT_CODE ON)
 
 function(xllm_common_component target name component)
   add_library(XLLM::${name} ALIAS ${target})
@@ -49,6 +58,8 @@ add_library(xllm_base STATIC
   ${xllm_src}/core/util/uuid.cpp)
 target_sources(xllm_base PUBLIC FILE_SET HEADERS BASE_DIRS "${xllm_src}" FILES
   ${xllm_src}/core/common/etcd_utils.h
+  ${xllm_src}/core/common/macros.h
+  ${xllm_src}/core/common/property_reflect.h
   ${xllm_src}/core/util/concurrent_queue.h
   ${xllm_src}/core/util/env_var.h
   ${xllm_src}/core/util/json_reader.h
@@ -59,6 +70,11 @@ target_link_libraries(xllm_base PUBLIC
   absl::random_random absl::strings absl::synchronization absl::time
   glog::glog nlohmann_json::nlohmann_json)
 xllm_common_component(xllm_base base Base)
+
+add_subdirectory("${xllm_root}/third_party/sentencepiece"
+  "${CMAKE_BINARY_DIR}/third_party/sentencepiece")
+add_subdirectory("${xllm_src}/core/framework/tokenizer"
+  "${CMAKE_BINARY_DIR}/xllm/core/framework/tokenizer")
 
 configure_package_config_file(XLLMCommonConfig.cmake.in
   "${CMAKE_CURRENT_BINARY_DIR}/XLLMCommonConfig.cmake"

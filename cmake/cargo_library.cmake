@@ -6,7 +6,7 @@ include(CMakeParseArguments)
 function(cargo_library)
   cmake_parse_arguments(
       CARGO # prefix
-      "" # options
+      "LOCKED" # options
       "NAME" # one value args
       "HDRS" # multi value args
       ${ARGN}
@@ -63,7 +63,12 @@ function(cargo_library)
     list(APPEND CARGO_ARGS "--release")
   endif()
 
-  file(GLOB_RECURSE LIB_SOURCES "*.rs")
+  file(GLOB_RECURSE LIB_SOURCES CONFIGURE_DEPENDS "*.rs")
+  list(APPEND LIB_SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/Cargo.toml")
+  if(CARGO_LOCKED)
+    list(APPEND CARGO_ARGS --locked)
+    list(APPEND LIB_SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/Cargo.lock")
+  endif()
 
   set(CARGO_ENV_COMMAND ${CMAKE_COMMAND} -E env "CARGO_TARGET_DIR=${CMAKE_CURRENT_BINARY_DIR}")
 

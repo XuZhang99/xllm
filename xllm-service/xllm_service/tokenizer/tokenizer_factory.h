@@ -15,14 +15,15 @@ limitations under the License.
 
 #pragma once
 
-#include "fast_tokenizer.h"
-#include "sentencepiece_tokenizer.h"
-#include "tiktoken_tokenizer.h"
-#include "tokenizer_args.h"
+#include <memory>
+#include <string>
+
+#include "tokenizer/tokenizer.h"
+#include "tokenizer/tokenizer_args.h"
 
 namespace xllm_service {
 
-class TokenizerFactory {
+class TokenizerFactory final {
  public:
   static std::unique_ptr<Tokenizer> create_tokenizer(
       const std::string& model_weights_path,

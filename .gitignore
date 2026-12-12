@@ -26,6 +26,7 @@
 
 # rust
 Cargo.lock
+!xllm/core/framework/tokenizer/tokenizers/Cargo.lock
 
 
 # distribution / packaging
