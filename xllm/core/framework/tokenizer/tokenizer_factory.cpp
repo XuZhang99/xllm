@@ -31,7 +31,8 @@ std::unique_ptr<Tokenizer> TokenizerFactory::create_tokenizer(
     const std::string& model_weights_path,
     TokenizerArgs tokenizer_args,
     bool proxy) {
-  CHECK(!tokenizer_args.use_fastokens() ||
+  CHECK(tokenizer_args.fast_tokenizer_backend() !=
+            FastTokenizerBackend::FASTOKENS ||
         tokenizer_args.tokenizer_type() == "fast")
       << "Fastokens requires a BPE tokenizer.json in " << model_weights_path;
   std::unique_ptr<Tokenizer> tokenizer;
@@ -41,9 +42,10 @@ std::unique_ptr<Tokenizer> TokenizerFactory::create_tokenizer(
         std::make_unique<RwkvTokenizer>(model_weights_path, tokenizer_args);
   } else if (tokenizer_args.tokenizer_type() == "fast") {
     // 1. fast tokenizer
+    auto fast = std::make_unique<FastTokenizer>(tokenizer_args);
     LOG(INFO) << "Fast tokenizer backend: "
-              << (tokenizer_args.use_fastokens() ? "fastokens" : "hf");
-    tokenizer = std::make_unique<FastTokenizer>(tokenizer_args);
+              << fast_tokenizer_backend_name(fast->backend());
+    tokenizer = std::move(fast);
   } else if (tokenizer_args.tokenizer_type() == "tiktoken" ||
              tokenizer_args.tokenizer_class() == "TikTokenTokenizer") {
     // 2. create tiktoken tokenizer

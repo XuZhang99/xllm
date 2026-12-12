@@ -23,6 +23,7 @@ cc_library(
   HDRS
     constants.h
     etcd_client.h
+    fast_tokenizer_backend.h
     global_flags.h
     instance_name.h
     macros.h

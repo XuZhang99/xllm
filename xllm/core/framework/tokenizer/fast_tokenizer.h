@@ -18,17 +18,21 @@ limitations under the License.
 
 #include <optional>
 
-#include "tokenizer.h"
-#include "tokenizer_args.h"
-#include "tokenizers/tokenizers.h"
+#include "core/framework/tokenizer/tokenizer.h"
+#include "core/framework/tokenizer/tokenizer_args.h"
+#include "core/framework/tokenizer/tokenizers/tokenizers.h"
 
 namespace xllm {
 
 class FastTokenizer : public Tokenizer {
  public:
-  FastTokenizer(const TokenizerArgs& tokenizer_args);
+  explicit FastTokenizer(const TokenizerArgs& tokenizer_args);
 
   ~FastTokenizer() override;
+
+  FastTokenizerBackend backend() const {
+    return tokenizer_args_.fast_tokenizer_backend();
+  }
 
   bool encode(const std::string_view& text,
               std::vector<int32_t>* ids,

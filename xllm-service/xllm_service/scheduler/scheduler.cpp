@@ -54,7 +54,7 @@ Scheduler::Scheduler(const Options& options) : options_(options) {
   tokenizer_pool_ = std::make_unique<TokenizerPool>(
       TokenizerFactory::create_tokenizer(options_.tokenizer_path(),
                                          &tokenizer_args_,
-                                         options_.use_fastokens()),
+                                         options_.fast_tokenizer_backend()),
       static_cast<size_t>(options_.num_threads()));
 
   // Select the chat template by config.json model_type (jinja by default).

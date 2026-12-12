@@ -27,10 +27,10 @@ std::unique_ptr<ModelLoader> ModelLoader::create(
     std::string model_weights_path,
     const std::string& backend,
     const ModelArgsAdapter& transform_model_args,
-    bool use_fastokens) {
+    FastTokenizerBackend fast_tokenizer_backend) {
   auto loader = std::make_unique<HFModelLoader>(
       std::move(model_weights_path), backend, transform_model_args);
-  loader->tokenizer_args_.use_fastokens(use_fastokens);
+  loader->tokenizer_args_.fast_tokenizer_backend(fast_tokenizer_backend);
   return loader;
 }
 

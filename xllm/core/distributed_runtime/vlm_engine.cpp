@@ -235,7 +235,7 @@ bool VLMEngine::init_model(MasterStatus master_status,
           ? build_target_model_args_adapter(options_.speculative_algorithm(),
                                             options_.draft_model_path())
           : ModelArgsAdapter{},
-      options_.use_fastokens());
+      options_.fast_tokenizer_backend());
   LOG(INFO) << "Initializing model from: " << model_path;
 
   tokenizer_ = model_loader->tokenizer();

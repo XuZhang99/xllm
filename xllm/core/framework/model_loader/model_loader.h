@@ -67,7 +67,7 @@ class ModelLoader {
       std::string model_weights_path,
       const std::string& backend,
       const ModelArgsAdapter& transform_model_args = {},
-      bool use_fastokens = false);
+      FastTokenizerBackend fast_tokenizer_backend = FastTokenizerBackend::AUTO);
 };
 
 }  // namespace xllm

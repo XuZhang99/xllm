@@ -25,6 +25,7 @@ limitations under the License.
 
 #include "common/macros.h"
 #include "common/types.h"
+#include "core/common/fast_tokenizer_backend.h"
 #include "core/framework/eplb/eplb_options.h"
 
 namespace xllm {
@@ -56,7 +57,8 @@ class Options {
   // model backend
   PROPERTY(std::string, backend);
 
-  PROPERTY(bool, use_fastokens) = false;
+  PROPERTY(FastTokenizerBackend,
+           fast_tokenizer_backend) = FastTokenizerBackend::AUTO;
 
   // devices for execute model
   PROPERTY(std::vector<torch::Device>, devices);

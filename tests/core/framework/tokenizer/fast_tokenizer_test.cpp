@@ -675,8 +675,40 @@ TEST_F(FastTokenizerTest, IgnoreTokenizerJsonPaddingAndTruncation) {
   EXPECT_EQ(ids[0], 2);
 }
 
+TEST_F(FastTokenizerTest, AutoPrefersFastokensForSupportedBpe) {
+  TokenizerArgs args;
+  args.vocab_file(CreateByteLevelTokenizerJson(tokenizer_json_path_.string()));
+  FastTokenizer tokenizer(args);
+  ASSERT_EQ(tokenizer.backend(), FastTokenizerBackend::FASTOKENS);
+  EXPECT_FALSE(tokenizer.parallel_batch_encode_enabled());
+  std::vector<int32_t> ids;
+  ASSERT_TRUE(tokenizer.encode("{}", &ids));
+  EXPECT_EQ(ids, (std::vector<int32_t>{0, 1}));
+}
+
+TEST_F(FastTokenizerTest, AutoFallsBackToHfForUnsupportedPreTokenizer) {
+  TokenizerArgs args;
+  args.vocab_file(tokenizer_json_path_.string());
+  FastTokenizer tokenizer(args);
+  ASSERT_EQ(tokenizer.backend(), FastTokenizerBackend::HF);
+  EXPECT_EQ(tokenizer.parallel_batch_encode_enabled(),
+            tokenizers_parallel_batch_encode_enabled() != 0);
+  auto clone = tokenizer.clone();
+  std::vector<std::vector<int32_t>> ids;
+  ASSERT_TRUE(clone->batch_encode({"hello", "world"}, &ids));
+  EXPECT_EQ(ids, (std::vector<std::vector<int32_t>>{{2}, {3}}));
+}
+
+TEST_F(FastTokenizerTest, AutoRejectsInvalidTokenizerJson) {
+  std::ofstream(tokenizer_json_path_) << "{";
+  TokenizerArgs args;
+  args.vocab_file(tokenizer_json_path_.string());
+  EXPECT_DEATH({ FastTokenizer tokenizer(args); }, "Failed to load tokenizer");
+}
+
 TEST_F(FastTokenizerTest, HfBatchStopsAtInvalidUtf8) {
   TokenizerArgs args;
+  args.fast_tokenizer_backend(FastTokenizerBackend::HF);
   args.vocab_file(tokenizer_json_path_.string());
   FastTokenizer tokenizer(args);
   std::vector<std::vector<int32_t>> ids;
@@ -688,7 +720,7 @@ TEST_F(FastTokenizerTest, HfBatchStopsAtInvalidUtf8) {
 
 TEST_F(FastTokenizerTest, FastokensRequiresSupportedBpe) {
   TokenizerArgs args;
-  args.use_fastokens(true);
+  args.fast_tokenizer_backend(FastTokenizerBackend::FASTOKENS);
   args.vocab_file(tokenizer_json_path_.string());
   EXPECT_DEATH(TokenizerFactory::create_tokenizer(test_dir_.string(), args),
                "Fastokens requires a BPE tokenizer.json");
@@ -728,8 +760,10 @@ TEST_F(FastTokenizerTest, FastokensMatchesHfThroughProxyAndClone) {
   TokenizerArgs args;
   args.tokenizer_type("fast").vocab_file(tokenizer_json_path_.string());
   args.add_eos_token(true).eos_token("<|eos|>");
+  args.fast_tokenizer_backend(FastTokenizerBackend::HF);
   FastTokenizer hf(args);
-  args.use_fastokens(true);
+  ASSERT_EQ(hf.backend(), FastTokenizerBackend::HF);
+  args.fast_tokenizer_backend(FastTokenizerBackend::FASTOKENS);
   auto proxy = TokenizerFactory::create_tokenizer(test_dir_.string(), args);
   auto tokenizer = proxy->clone();
   EXPECT_FALSE(tokenizer->parallel_batch_encode_enabled());
@@ -765,7 +799,7 @@ TEST_F(FastTokenizerTest, FastokensMatchesHfThroughProxyAndClone) {
 TEST_F(FastTokenizerTest, FastokensPreservesByteLevelPieces) {
   TokenizerArgs args;
   args.vocab_file(CreateByteLevelTokenizerJson(tokenizer_json_path_.string()));
-  args.use_fastokens(true);
+  args.fast_tokenizer_backend(FastTokenizerBackend::FASTOKENS);
   FastTokenizer tokenizer(args);
   EXPECT_EQ(tokenizer.decode_token(7), "\xc3");
   EXPECT_EQ(tokenizer.decode_token(8), "\xa9");

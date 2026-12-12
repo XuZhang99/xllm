@@ -25,6 +25,7 @@ limitations under the License.
 #include "core/platform/npu/startup.h"
 #endif
 
+#include "core/common/fast_tokenizer_backend.h"
 #include "core/common/native_library.h"
 #include "core/common/prefill_policy.h"
 #include "core/distributed_runtime/spawn_worker_protocol.h"
@@ -238,6 +239,8 @@ int main(int argc, char* argv[]) {
   runner_options.block_size(kv_cache_config.block_size())
       .indexer_cache_dtype(kv_cache_config.indexer_cache_dtype())
       .backend(backend)
+      .fast_tokenizer_backend(xllm::parse_fast_tokenizer_backend(
+          argv[protocol::kFastTokenizerBackendArgumentIndex]))
       .profile_backend(profile_backend)
       .profile_dir(profile_dir)
       .model_impl(model_impl)

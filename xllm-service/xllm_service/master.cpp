@@ -21,6 +21,7 @@ limitations under the License.
 #include "common/global_gflags.h"
 #include "common/types.h"
 #include "common/utils.h"
+#include "core/common/fast_tokenizer_backend.h"
 
 namespace xllm_service {
 
@@ -210,9 +211,6 @@ int main(int argc, char* argv[]) {
   std::string fast_tokenizer_backend;
   CHECK(gflags::GetCommandLineOption("fast_tokenizer_backend",
                                      &fast_tokenizer_backend));
-  CHECK(fast_tokenizer_backend == "hf" || fast_tokenizer_backend == "fastokens")
-      << "Invalid fast_tokenizer_backend: " << fast_tokenizer_backend
-      << ". Expected hf or fastokens.";
 
   xllm_service::Options options;
   options.server_host(FLAGS_server_host)
@@ -244,7 +242,8 @@ int main(int argc, char* argv[]) {
       .block_size(FLAGS_block_size)
       .kv_events_config_file(FLAGS_kv_events_config_file)
       .tokenizer_path(FLAGS_tokenizer_path)
-      .use_fastokens(fast_tokenizer_backend == "fastokens")
+      .fast_tokenizer_backend(
+          xllm::parse_fast_tokenizer_backend(fast_tokenizer_backend))
       .internal_api_token(FLAGS_internal_api_token);
 
   xllm_service::Master master(options);

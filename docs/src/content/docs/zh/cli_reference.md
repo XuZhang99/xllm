@@ -38,7 +38,7 @@ xLLM 使用 gflags 管理服务启动参数。`--model <PATH>` 是唯一必填�
 | `model_id` | `string` | `""` | Hugging Face 模型名称，非路径。 |
 | `model` | `string` | `""` | Hugging Face 模型名称或模型路径。 |
 | `backend` | `string` | `""` | 后端模型类型；`llm` 表示纯文本模型，`vlm` 表示多模态模型，`dit` 表示扩散模型。 |
-| `fast_tokenizer_backend` | `string` | `"hf"` | 选择 LLM 和 VLM 的 `tokenizer.json` 分词后端。两个后端均默认编译，运行时默认使用 `hf`（Hugging Face）。支持的 BPE 模型可用 `--fast_tokenizer_backend=fastokens` 切换分词后端。VLM 沿用原有图像和视频处理流程。分词配置不受支持时启动失败。 |
+| `fast_tokenizer_backend` | `string` | `"auto"` | 两个后端均默认编译。加载 `tokenizer.json` 时，`auto` 优先使用 Fastokens，仅在初始化失败时回退到 Hugging Face（HF）。`hf` 强制使用 HF，`fastokens` 要求词表为支持的 BPE 配置，否则启动失败。推理期间不切换后端。VLM 的图像和视频处理流程不变。 |
 | `task` | `string` | `"generate"` | 模型任务类型，例如 `generate`、`embed`、`mm_embed`。 |
 | `enable_return_embedding_modality_tags` | `bool` | `false` | 是否在完整序列 embedding 中返回每个 token 的 modality tag。 |
 | `limit_image_per_prompt` | `int32` | `8` | 每个 prompt 允许的最大图片数量，仅用于多模态模型。 |

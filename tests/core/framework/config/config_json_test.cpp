@@ -24,6 +24,7 @@ limitations under the License.
 #include <string_view>
 #include <vector>
 
+#include "core/common/fast_tokenizer_backend.h"
 #include "core/common/global_flags.h"
 #include "core/framework/config/config_utils.h"
 #include "core/framework/config/distributed_config.h"
@@ -229,18 +230,28 @@ std::filesystem::path config_test_file_path() {
 TEST(ConfigJsonTest, FastTokenizerBackendUsesCliOverJson) {
   google::FlagSaver flag_saver;
   ModelConfig config;
-  EXPECT_EQ(config.fast_tokenizer_backend(), "hf");
+  config.from_flags();
+  EXPECT_EQ(config.fast_tokenizer_backend(), "auto");
+  EXPECT_EQ(parse_fast_tokenizer_backend(config.fast_tokenizer_backend()),
+            FastTokenizerBackend::AUTO);
   const JsonReader json =
       config::parse_json_string(R"({"fast_tokenizer_backend":"fastokens"})");
   config.from_json(json);
   nlohmann::ordered_json serialized;
   config.append_config_json(serialized);
   EXPECT_EQ(serialized.at("fast_tokenizer_backend"), "fastokens");
+  const auto backend =
+      parse_fast_tokenizer_backend(config.fast_tokenizer_backend());
+  EXPECT_EQ(backend, FastTokenizerBackend::FASTOKENS);
+  EXPECT_STREQ(fast_tokenizer_backend_name(backend), "fastokens");
 
   google::SetCommandLineOption("fast_tokenizer_backend", "hf");
   config.from_flags();
   config.from_json(json);
-  EXPECT_EQ(config.fast_tokenizer_backend(), "hf");
+  EXPECT_EQ(parse_fast_tokenizer_backend(config.fast_tokenizer_backend()),
+            FastTokenizerBackend::HF);
+  EXPECT_DEATH(parse_fast_tokenizer_backend("invalid"),
+               "Invalid fast_tokenizer_backend");
 }
 
 TEST(ConfigJsonTest, FromJsonUsesParsedOverrides) {

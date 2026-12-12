@@ -23,6 +23,7 @@ limitations under the License.
 #include <string>
 #include <vector>
 
+#include "core/common/fast_tokenizer_backend.h"
 #include "core/common/macros.h"
 
 namespace xllm {
@@ -34,7 +35,8 @@ struct TokenizerArgs {
   // "tiktoken", and "rwkv".
   PROPERTY(std::string, tokenizer_type) = "sentencepiece";
 
-  PROPERTY(bool, use_fastokens) = false;
+  PROPERTY(FastTokenizerBackend,
+           fast_tokenizer_backend) = FastTokenizerBackend::AUTO;
 
   // Vocab file name.
   PROPERTY(std::string, vocab_file) = "tokenizer.model";

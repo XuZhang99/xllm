@@ -20,8 +20,11 @@ typedef struct {
 // Set keep_json_settings to preserve the export's padding and truncation.
 TokenizerHandle tokenizers_new_from_path_with_options(
     const char* path,
-    int32_t use_fastokens,
+    int32_t requested_backend,
     int32_t keep_json_settings);
+
+// Returns the resolved backend (HF or Fastokens), never AUTO.
+int32_t tokenizers_get_backend(TokenizerHandle handle);
 
 // Returns 1 on success or 0 on error, with an empty result.
 int32_t tokenizers_encode(TokenizerHandle handle,

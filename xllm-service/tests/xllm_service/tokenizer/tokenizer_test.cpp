@@ -77,13 +77,16 @@ TEST(Tokenizer, FastTokenizerPoolPreservesExportedPadding) {
     "model":{"type":"BPE","vocab":{"<pad>":0,"a":1,"b":2,"ab":3},"merges":["a b"]}
   })";
   TokenizerArgs args;
-  TokenizerPool hf(TokenizerFactory::create_tokenizer(dir, &args), /*size=*/2);
+  TokenizerPool hf(TokenizerFactory::create_tokenizer(
+                       dir, &args, xllm::FastTokenizerBackend::HF),
+                   /*size=*/2);
   std::vector<int32_t> expected;
   ASSERT_TRUE(hf.encode("ab", &expected));
   EXPECT_EQ(expected, (std::vector<int32_t>{3, 0, 0}));
-  TokenizerPool fast(
-      TokenizerFactory::create_tokenizer(dir, &args, /*use_fastokens=*/true),
-      /*size=*/2);
+  FastTokenizer selected(path.string());
+  EXPECT_EQ(selected.backend(), xllm::FastTokenizerBackend::FASTOKENS);
+  TokenizerPool fast(TokenizerFactory::create_tokenizer(dir, &args),
+                     /*size=*/2);
   for (const std::string& text : std::vector<std::string>{"ab", "ba"}) {
     std::vector<int32_t> ids;
     ASSERT_TRUE(hf.encode(text, &expected));
@@ -92,6 +95,17 @@ TEST(Tokenizer, FastTokenizerPoolPreservesExportedPadding) {
     EXPECT_EQ(fast.decode(ids, /*skip_special_tokens=*/false),
               hf.decode(expected, /*skip_special_tokens=*/false));
   }
+  // The gateway must retain exported padding on the HF fallback path too.
+  std::ofstream(path) << R"({
+    "version":"1.0",
+    "padding":{"strategy":{"Fixed":3},"direction":"Right","pad_to_multiple_of":null,
+               "pad_id":0,"pad_type_id":0,"pad_token":"<pad>"},
+    "model":{"type":"WordLevel","vocab":{"<pad>":0,"<unk>":1,"ab":2},"unk_token":"<unk>"}
+  })";
+  FastTokenizer fallback(path.string());
+  ASSERT_EQ(fallback.backend(), xllm::FastTokenizerBackend::HF);
+  ASSERT_TRUE(fallback.clone()->encode("ab", &expected));
+  EXPECT_EQ(expected, (std::vector<int32_t>{2, 0, 0}));
   std::filesystem::remove(path);
   std::filesystem::remove(dir);
 }

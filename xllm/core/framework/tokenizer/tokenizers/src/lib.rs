@@ -4,36 +4,54 @@ use std::ffi::{c_char, CStr};
 use std::{fs, ptr, slice, str};
 use tokenizers::{Result, Tokenizer};
 
+// Keep in sync with FastTokenizerBackend in core/common/fast_tokenizer_backend.h.
+const HF: i32 = 0;
+const FASTOKENS: i32 = 1;
+const AUTO: i32 = 2;
+
 enum Backend {
     Hf(Tokenizer),
     Fastokens(fastokens::Tokenizer),
 }
 
 impl Backend {
-    fn load(path: &CStr, use_fastokens: bool, keep_json_settings: bool) -> Result<Self> {
+    fn load(path: &CStr, requested: i32, keep_json_settings: bool) -> Result<Self> {
         let bytes = fs::read(path.to_str()?)?;
-        // The engine owns padding and truncation. The gateway historically
-        // honors both policies from tokenizer.json.
-        if use_fastokens {
-            // from_file would also merge added tokens from tokenizer_config.json.
-            let json: serde_json::Value = serde_json::from_slice(&bytes)?;
-            if json["model"]["type"] != "BPE" {
-                return Err("Fastokens requires a BPE tokenizer.json".into());
-            }
-            let mut tokenizer = fastokens::Tokenizer::from_json(json)?;
-            if !keep_json_settings {
-                tokenizer.set_padding(None);
-                tokenizer.set_truncation(None);
-            }
-            return Ok(Self::Fastokens(tokenizer));
+        match requested {
+            HF => {}
+            FASTOKENS => return Self::load_fastokens(&bytes, keep_json_settings),
+            AUTO => match Self::load_fastokens(&bytes, keep_json_settings) {
+                Ok(backend) => return Ok(backend),
+                Err(error) => eprintln!(
+                    "Fastokens cannot load {:?}: {}. Falling back to HF.",
+                    path, error
+                ),
+            },
+            _ => return Err("Invalid fast tokenizer backend".into()),
         }
 
+        // The engine owns padding and truncation. The gateway honors both
+        // policies from the same tokenizer.json, including after fallback.
         let mut tokenizer = Tokenizer::from_bytes(bytes)?;
         if !keep_json_settings {
             tokenizer.with_padding(None);
             tokenizer.with_truncation(None)?;
         }
         Ok(Self::Hf(tokenizer))
+    }
+
+    fn load_fastokens(bytes: &[u8], keep_json_settings: bool) -> Result<Self> {
+        // from_file would also merge added tokens from tokenizer_config.json.
+        let json: serde_json::Value = serde_json::from_slice(bytes)?;
+        if json["model"]["type"] != "BPE" {
+            return Err("Fastokens requires a BPE tokenizer.json".into());
+        }
+        let mut tokenizer = fastokens::Tokenizer::from_json(json)?;
+        if !keep_json_settings {
+            tokenizer.set_padding(None);
+            tokenizer.set_truncation(None);
+        }
+        Ok(Self::Fastokens(tokenizer))
     }
 
     fn encode(&self, input: &[u8], add_special_tokens: bool) -> Result<Vec<u32>> {
@@ -94,11 +112,11 @@ unsafe fn input_slice<'a, T>(data: *const T, len: usize) -> &'a [T] {
 #[no_mangle]
 extern "C" fn tokenizers_new_from_path_with_options(
     path: *const c_char,
-    use_fastokens: i32,
+    requested: i32,
     keep_json_settings: i32,
 ) -> *mut TokenizerWrapper {
     let path = unsafe { CStr::from_ptr(path) };
-    match Backend::load(path, use_fastokens != 0, keep_json_settings != 0) {
+    match Backend::load(path, requested, keep_json_settings != 0) {
         Ok(backend) => Box::into_raw(Box::new(TokenizerWrapper {
             backend,
             decode_str: String::new(),
@@ -108,6 +126,14 @@ extern "C" fn tokenizers_new_from_path_with_options(
             eprintln!("Failed to load tokenizer {:?}: {}", path, error);
             ptr::null_mut()
         }
+    }
+}
+
+#[no_mangle]
+extern "C" fn tokenizers_get_backend(handle: *const TokenizerWrapper) -> i32 {
+    match unsafe { &(*handle).backend } {
+        Backend::Hf(_) => HF,
+        Backend::Fastokens(_) => FASTOKENS,
     }
 }
 

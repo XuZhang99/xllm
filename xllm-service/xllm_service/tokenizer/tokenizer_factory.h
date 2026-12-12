@@ -27,7 +27,7 @@ class TokenizerFactory {
   static std::unique_ptr<Tokenizer> create_tokenizer(
       const std::string& model_weights_path,
       TokenizerArgs* tokenizer_args,
-      bool use_fastokens = false);
+      xllm::FastTokenizerBackend backend = xllm::FastTokenizerBackend::AUTO);
 };
 
 }  // namespace xllm_service

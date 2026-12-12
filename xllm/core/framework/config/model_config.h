@@ -80,7 +80,7 @@ class ModelConfig final {
 
   PROPERTY(std::string, backend);
 
-  PROPERTY(std::string, fast_tokenizer_backend) = "hf";
+  PROPERTY(std::string, fast_tokenizer_backend) = "auto";
 
   PROPERTY(std::string, task) = "generate";
 

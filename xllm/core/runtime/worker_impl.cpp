@@ -1299,7 +1299,7 @@ bool WorkerImpl::init_model_impl(const std::string& model_weights_path,
   auto model_loader = ModelLoader::create(model_weights_path,
                                           options_.backend(),
                                           std::move(adapt_args),
-                                          options_.use_fastokens());
+                                          options_.fast_tokenizer_backend());
   ModelArgs args = model_loader->model_args();
   options_.validate(args.model_type(), parallel_args_);
   validate_shared_kv_cache_config(args, options_, parallel_args_);

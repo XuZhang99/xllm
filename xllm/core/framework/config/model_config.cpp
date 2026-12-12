@@ -38,8 +38,9 @@ DEFINE_string(
     "'vlm' for multimodal (text and images), 'dit' for diffusion models.");
 
 DEFINE_string(fast_tokenizer_backend,
-              "hf",
-              "Backend for tokenizer.json: hf or fastokens (BPE only).");
+              "auto",
+              "Backend for tokenizer.json: auto (try Fastokens then HF at load "
+              "time), hf, or fastokens (require supported BPE).");
 
 DEFINE_string(model_impl,
               "",
@@ -260,10 +261,6 @@ void ModelConfig::initialize() {
     from_json(*json_config);
   }
 
-  CHECK(fast_tokenizer_backend() == "hf" ||
-        fast_tokenizer_backend() == "fastokens")
-      << "Invalid fast_tokenizer_backend: " << fast_tokenizer_backend()
-      << ". Expected hf or fastokens.";
   CHECK_GT(audio_max_upload_file_mb(), 0)
       << "audio_max_upload_file_mb must be positive";
   CHECK_GE(audio_max_decode_duration_s(), 0)

@@ -144,12 +144,14 @@ TEST(MultimodalProcessorTest, FastokensPreservesQwenImageAndVideoSpans) {
       .video_token_id(6)
       .mm_image_merge_size(1)
       .mm_temporal_patch_size(1);
-  for (bool use_fastokens : {false, true}) {
-    SCOPED_TRACE(use_fastokens);
+  for (FastTokenizerBackend backend : {FastTokenizerBackend::HF,
+                                       FastTokenizerBackend::FASTOKENS,
+                                       FastTokenizerBackend::AUTO}) {
+    SCOPED_TRACE(::testing::PrintToString(backend));
     TokenizerArgs args;
     args.tokenizer_type("fast")
         .vocab_file(path.string())
-        .use_fastokens(use_fastokens);
+        .fast_tokenizer_backend(backend);
     auto tokenizer =
         TokenizerFactory::create_tokenizer(path.parent_path().string(), args);
     MultimodalProcessor<Qwen3VLPromptProcessor> processor(

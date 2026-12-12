@@ -187,7 +187,7 @@ bool LLMEngine::init_model(MasterStatus master_status,
   auto model_loader = ModelLoader::create(model_path,
                                           options_.backend(),
                                           std::move(adapt_args),
-                                          options_.use_fastokens());
+                                          options_.fast_tokenizer_backend());
   LOG(INFO) << "Initializing model from: " << model_path;
 
   args_ = model_loader->model_args();
