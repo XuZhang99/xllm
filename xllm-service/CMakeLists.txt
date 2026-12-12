@@ -12,7 +12,7 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 set(CMAKE_MESSAGE_LOG_LEVEL STATUS)
 set(CMAKE_VERBOSE_MAKEFILE ON)
 
-if(NOT DEFINED USE_CXX11_ABI OR NOT TORCH_HEADER_INCLUDE_DIRS)
+if(NOT DEFINED USE_CXX11_ABI)
   message(FATAL_ERROR "Run python setup.py bdist_wheel or python setup.py test from xllm-service/.")
 endif()
 add_compile_definitions(_GLIBCXX_USE_CXX11_ABI=${USE_CXX11_ABI})
@@ -36,8 +36,6 @@ include("${XLLM_ROOT}/cmake/vcpkg.cmake")
 project("xllm_service" LANGUAGES C CXX)
 
 list(APPEND CMAKE_MODULE_PATH ${PROJECT_SOURCE_DIR}/cmake ${XLLM_ROOT}/cmake)
-enable_language(Rust)
-find_package(Rust REQUIRED)
 
 # include custom cmake modules
 include(static_analyzers)
@@ -62,7 +60,7 @@ find_package(etcd-cpp-api CONFIG REQUIRED HINTS "/opt/xllm/etcd")
 find_package(nlohmann_json CONFIG REQUIRED)
 find_package(xxHash 0.8.3 EXACT CONFIG REQUIRED)
 find_package(ZeroMQ CONFIG REQUIRED)
-find_package(XLLMCommon CONFIG REQUIRED COMPONENTS Base Protocol ApiCodec Tokenizer)
+find_package(XLLMCommon CONFIG REQUIRED COMPONENTS Base Protocol ApiCodec Tokenizer ChatTemplate)
 
 if (USE_CXX11_ABI)
   # only use jemalloc if using the new C++-11 ABI

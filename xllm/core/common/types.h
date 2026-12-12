@@ -25,6 +25,7 @@ limitations under the License.
 
 #include "common.pb.h"
 #include "engine_type.h"
+#include "json_tool.h"
 #include "nlohmann/json.hpp"
 #include "status.h"
 #include "util/slice.h"
@@ -240,32 +241,6 @@ struct TransferKVInfo {
   std::vector<KVTransferMapping> mappings;
 };
 
-// Function call related types
-class JsonFunction final {
- public:
-  std::string name;
-  std::string description;
-  nlohmann::ordered_json parameters;
-
-  std::optional<bool> defer_loading;
-
-  JsonFunction() = default;
-  JsonFunction(std::string func_name,
-               std::string desc,
-               nlohmann::ordered_json params)
-      : name(std::move(func_name)),
-        description(std::move(desc)),
-        parameters(std::move(params)) {}
-};
-
-struct JsonTool {
-  std::string type;  // "function"
-  JsonFunction function;
-
-  JsonTool() : type("function") {}
-  JsonTool(const std::string& tool_type, const JsonFunction& func)
-      : type(tool_type), function(func) {}
-};
 class MasterStatus {
  public:
   enum Value : int32_t {

@@ -15,11 +15,10 @@ limitations under the License.
 
 #pragma once
 
-#include <torch/types.h>
-
 #include <optional>
 #include <string>
 #include <unordered_map>
+#include <utility>
 #include <variant>
 #include <vector>
 

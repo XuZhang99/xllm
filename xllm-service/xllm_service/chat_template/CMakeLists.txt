@@ -1,23 +1,5 @@
 include(cc_library)
 
-set(XLLM_CHAT_TEMPLATE_DIR "${XLLM_ROOT}/xllm/core/framework/chat_template")
-add_subdirectory("${XLLM_CHAT_TEMPLATE_DIR}/rust" rust)
-
-cc_library(
-  NAME
-    minijinja_renderer
-  HDRS
-    ${XLLM_CHAT_TEMPLATE_DIR}/minijinja_renderer.h
-  SRCS
-    ${XLLM_CHAT_TEMPLATE_DIR}/minijinja_renderer.cpp
-  INCLUDES
-    ${XLLM_ROOT}/xllm
-  DEPS
-    rust_chat_renderer
-    nlohmann_json::nlohmann_json
-    glog::glog
-)
-
 cc_library (
   NAME
     chat_template
@@ -27,7 +9,7 @@ cc_library (
   SRCS
     jinja_chat_template.cpp
   DEPS
-    :minijinja_renderer
+    XLLM::chat_template
     :tokenizer
     nlohmann_json::nlohmann_json
     glog::glog
@@ -62,8 +44,6 @@ cc_library (
     XLLM::protocol
 )
 
-# Torch is header-only here: xllm::Message pulls in <torch/torch.h>, but the native
-# templates use no torch symbols, so we add include paths without linking libtorch.
 cc_library (
   NAME
     chat_template_factory
@@ -71,35 +51,8 @@ cc_library (
     chat_template_factory.h
   SRCS
     chat_template_factory.cpp
-    ${XLLM_CHAT_TEMPLATE_DIR}/chat_template.cpp
-    ${XLLM_CHAT_TEMPLATE_DIR}/native_chat_template.cpp
-    ${XLLM_CHAT_TEMPLATE_DIR}/deepseek_v32_chat_template.cpp
-    ${XLLM_CHAT_TEMPLATE_DIR}/deepseek_v4_chat_template.cpp
-    ${XLLM_CHAT_TEMPLATE_DIR}/deepseek_v41_chat_template.cpp
-    ${XLLM_CHAT_TEMPLATE_DIR}/glm53_chat_template.cpp
-  INCLUDES
-    ${XLLM_ROOT}
-    ${XLLM_ROOT}/xllm
-    ${XLLM_ROOT}/xllm/core
   DEPS
     :chat_template
     :message_projection
-    absl::strings
-    glog::glog
-    nlohmann_json::nlohmann_json
-    XLLM::protocol
+    XLLM::chat_template
 )
-target_compile_features(chat_template_factory PRIVATE cxx_std_20)
-
-# Torch ships its own protobuf 3.13 headers. Adding torch via a plain -I would
-# let them shadow vcpkg's protobuf 3.21 headers that the generated .pb.h files
-# require, breaking the build. Add torch dirs with -idirafter so they sit at the
-# very end of the search path: <google/protobuf/...> resolves to vcpkg's copy,
-# while torch-only headers (<torch/torch.h>) still resolve as a fallback. The
-# "SHELL:" prefix keeps each "-idirafter <dir>" pair intact and stops CMake from
-# de-duplicating the repeated -idirafter flag.
-set(_torch_idirafter_opts "")
-foreach(_torch_dir IN LISTS TORCH_HEADER_INCLUDE_DIRS)
-  list(APPEND _torch_idirafter_opts "SHELL:-idirafter ${_torch_dir}")
-endforeach()
-target_compile_options(chat_template_factory PRIVATE ${_torch_idirafter_opts})

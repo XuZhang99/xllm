@@ -117,6 +117,41 @@ target_link_libraries(xllm_api_codec PUBLIC
   XLLM::protocol glog::glog nlohmann_json::nlohmann_json)
 xllm_common_component(xllm_api_codec api_codec ApiCodec)
 
+set(chat_src "${xllm_src}/core/framework/chat_template")
+add_subdirectory("${chat_src}/rust" rust_chat_renderer)
+install(FILES "$<TARGET_FILE:rust_chat_renderer>"
+  DESTINATION lib/xllm-common COMPONENT native_sdk)
+
+add_library(xllm_chat_template STATIC
+  ${chat_src}/chat_template.cpp
+  ${chat_src}/chat_template_factory.cpp
+  ${chat_src}/deepseek_v32_chat_template.cpp
+  ${chat_src}/deepseek_v4_chat_template.cpp
+  ${chat_src}/deepseek_v41_chat_template.cpp
+  ${chat_src}/glm53_chat_template.cpp
+  ${chat_src}/minijinja_renderer.cpp
+  ${chat_src}/native_chat_template.cpp
+  ${chat_src}/rust_chat_template.cpp)
+target_sources(xllm_chat_template PUBLIC FILE_SET HEADERS BASE_DIRS "${xllm_src}" FILES
+  ${xllm_src}/core/common/json_tool.h
+  ${xllm_src}/core/common/message.h
+  ${chat_src}/chat_template.h
+  ${chat_src}/chat_template_factory.h
+  ${chat_src}/deepseek_v32_chat_template.h
+  ${chat_src}/deepseek_v4_chat_template.h
+  ${chat_src}/deepseek_v41_chat_template.h
+  ${chat_src}/glm53_chat_template.h
+  ${chat_src}/minijinja_renderer.h
+  ${chat_src}/rust/renderer.h
+  ${chat_src}/rust_chat_template.h)
+target_link_libraries(xllm_chat_template
+  PUBLIC XLLM::base XLLM::protocol
+  PRIVATE
+    "$<BUILD_INTERFACE:rust_chat_renderer>"
+    "$<INSTALL_INTERFACE:XLLM::rust_chat_renderer>"
+    Threads::Threads ${CMAKE_DL_LIBS})
+xllm_common_component(xllm_chat_template chat_template ChatTemplate)
+
 configure_package_config_file(XLLMCommonConfig.cmake.in
   "${CMAKE_CURRENT_BINARY_DIR}/XLLMCommonConfig.cmake"
   INSTALL_DESTINATION "${common_package_dir}")

@@ -23,9 +23,9 @@ limitations under the License.
 #include <string_view>
 #include <vector>
 
+#include "core/common/json_tool.h"
 #include "core/common/message.h"
 #include "core/common/prompt_text.h"
-#include "core/common/types.h"
 
 namespace xllm {
 

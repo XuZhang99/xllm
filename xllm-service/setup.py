@@ -23,7 +23,6 @@ def _build_native(build_temp: str, *, testing: bool) -> Path:
         raise RuntimeError("Building xllm-service requires Linux")
 
     import torch
-    from torch.utils.cpp_extension import include_paths
 
     build_dir = Path(build_temp).resolve() / "native"
     jobs = os.environ.get("MAX_JOBS", "8")
@@ -37,7 +36,6 @@ def _build_native(build_temp: str, *, testing: bool) -> Path:
             build_dir,
             "-DCMAKE_BUILD_TYPE=Release",
             f"-DUSE_CXX11_ABI={int(torch.compiled_with_cxx11_abi())}",
-            f"-DTORCH_HEADER_INCLUDE_DIRS={';'.join(include_paths())}",
             f"-DBUILD_TESTING={'ON' if testing else 'OFF'}",
         ]
     )

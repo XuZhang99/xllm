@@ -24,8 +24,8 @@ limitations under the License.
 
 #include "chat_template/jinja_chat_template.h"
 #include "chat_template/mm_content_text.h"
+#include "core/common/json_tool.h"
 #include "core/common/message.h"
-#include "core/common/types.h"
 #include "core/framework/chat_template/chat_template_factory.h"
 #include "core/framework/chat_template/glm53_chat_template.h"
 #include "core/framework/tokenizer/tokenizer_args.h"
@@ -138,10 +138,8 @@ class NativeChatTemplate final : public ChatTemplate {
 std::unique_ptr<ChatTemplate> create_chat_template(
     const TokenizerArgs& args,
     const std::string& model_type) {
-  xllm::TokenizerArgs native_args;
-  native_args.chat_template(args.chat_template()).bos_token(args.bos_token());
   if (auto native =
-          xllm::ChatTemplateFactory::create_native(native_args, model_type)) {
+          xllm::ChatTemplateFactory::create_native(args, model_type)) {
     return std::make_unique<NativeChatTemplate>(std::move(native));
   }
   return std::make_unique<JinjaChatTemplate>(args);
