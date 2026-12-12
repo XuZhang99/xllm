@@ -83,7 +83,6 @@ def npu_inplace_partial_rotary_mul(
 ) -> torch.Tensor:
     """In-place partial interleaved RoPE on the ``[rope_start_dim:rope_start_dim + rope_head_dim]`` slice.
 
-    Mirrors C++ ``apply_partial_rope`` (deepseek_sparse_attention.cpp:151-190):
     x is 3D ``[M, n_head, head_dim]``; cos/sin are 2D ``[M, rope_head_dim]``
     (per-token, no head dim). Reshaped to 4D for the NPU kernel
     (``aclnnInplacePartialRotaryMul``, rotary_mode="interleave",

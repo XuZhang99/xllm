@@ -38,7 +38,6 @@ cc_library(
   NAME
     layers
   HDRS
-    $<$<BOOL:${USE_NPU}>:deepseek_v4_decoder_layer.h>
     qwen2_decoder_layer.h
     qwen2_vision_layer.h
     qwen2_5_vision_layer.h
@@ -47,7 +46,6 @@ cc_library(
     qwen3_moe_decoder_layer.h
     $<$<BOOL:${USE_CUDA}>:rwkv7_decoder_layer.h>
   SRCS
-    $<$<BOOL:${USE_NPU}>:deepseek_v4_decoder_layer.cpp>
     qwen2_vision_layer.cpp
     qwen2_decoder_layer.cpp
     qwen3_decoder_layer.cpp

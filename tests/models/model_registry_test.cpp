@@ -52,27 +52,16 @@ TEST(ModelRegistryTest, PythonModelMetadataRetainsBackendDiscovery) {
   EXPECT_EQ(ModelRegistry::get_model_backend("kimi_k25"), "vlm");
 }
 
-TEST(ModelRegistryTest, DeepseekV4DSparkUsesTorchBackend) {
-  std::string effective_backend;
-  std::string resolved_name;
-  std::string error_message;
-
-  EXPECT_TRUE(resolve_model_registration("deepseek_v4_dspark",
-                                         "AUTO",
-                                         &effective_backend,
-                                         &resolved_name,
-                                         &error_message));
-  EXPECT_EQ(effective_backend, "TORCH");
-  EXPECT_EQ(resolved_name, "deepseek_v4_dspark");
-  EXPECT_TRUE(error_message.empty());
-
-  EXPECT_TRUE(resolve_model_registration("deepseek_v4_dspark",
-                                         "TORCH",
-                                         &effective_backend,
-                                         &resolved_name,
-                                         &error_message));
-  EXPECT_EQ(effective_backend, "TORCH");
-  EXPECT_EQ(resolved_name, "deepseek_v4_dspark");
+TEST(ModelRegistryTest, DeepseekV4UsesPythonModelMetadataOnly) {
+  for (const std::string name :
+       {"deepseek_v4", "deepseek_v4_mtp", "deepseek_v4_dspark"}) {
+    SCOPED_TRACE(name);
+    EXPECT_EQ(ModelRegistry::get_model_backend(name), "llm");
+    EXPECT_FALSE(ModelRegistry::get_causallm_factory(
+        name, /*implementation_key=*/"native"));
+  }
+  EXPECT_TRUE(ModelRegistry::get_model_args_loader("deepseek_v4"));
+  EXPECT_TRUE(ModelRegistry::get_model_args_loader("deepseek_v4_mtp"));
 }
 
 TEST(ModelRegistryTest, ExtensionModelUsesTorchRouting) {

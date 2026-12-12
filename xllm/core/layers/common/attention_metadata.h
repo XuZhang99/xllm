@@ -28,7 +28,9 @@ namespace ffi = tvm::ffi;
 #include <optional>
 #include <string>
 
-#include "dsa_metadata.h"
+#if defined(USE_MLU)
+#include "layers/common/dsa_metadata.h"
+#endif
 #include "layers/common/kv_shard_batch_metadata.h"
 
 #if defined(USE_NPU)
@@ -200,9 +202,9 @@ class AttentionMetadata {
   // custom attention mask
   torch::Tensor attn_mask;
 
-  // DeepSeek V4 sparse attention metadata (optional).
-  // Built by DSAMetadataBuilder and shared across all layers.
+#if defined(USE_MLU)
   std::shared_ptr<DSAMetadata> dsa_metadata;
+#endif
 
 #if defined(USE_MUSA)
   Fa3AttentionMetadata fa3_metadata;

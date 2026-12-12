@@ -198,9 +198,6 @@ bool resolve_model_registration_name(const std::string& model_type,
                                      std::string* resolved_name,
                                      std::string* error_message = nullptr);
 
-// Return whether a native NPU model owns context-parallel sharding.
-bool is_npu_model_cp_capable(const std::string& resolved_name);
-
 // Native DCP capability is distinct from prefill CP sharding capability.
 bool is_npu_model_dcp_capable(const std::string& resolved_name);
 

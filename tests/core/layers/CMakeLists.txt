@@ -51,22 +51,6 @@ cc_test(
     GTest::gtest_main
 )
 
-# DeepSeek-V4 prefill CP split arithmetic. Kept outside the platform
-# subdirectories: the split math has no accelerator or ProcessGroup dependency,
-# so every platform build can verify it.
-cc_test(
-  NAME
-    deepseek_v4_cp_split_test
-  CPU_ONLY
-  SRCS
-    deepseek_v4_cp_split_test.cpp
-  DEPS
-    :parallel_state
-    glog::glog
-    torch
-    GTest::gtest_main
-)
-
 cc_test(
   NAME
     dcp_attention_merge_test

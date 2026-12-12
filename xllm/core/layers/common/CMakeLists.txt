@@ -8,7 +8,7 @@ cc_library(
     qwen3_attention.h
     qwen2_vision_attention.h
     qwen3_next_rms_norm.h
-    deepseek_v4_rotary_embedding.h
+    $<$<BOOL:${USE_MLU}>:deepseek_v4_rotary_embedding.h>
     partial_rotary_embedding.h
     ada_layer_norm.h
     rms_norm_gated.h
@@ -26,8 +26,7 @@ cc_library(
     attention_metadata_builder.h
     kv_shard_batch_metadata.h
     dcp_attention_merge.h
-    dsa_metadata.h
-    dsa_metadata_builder.h
+    $<$<BOOL:${USE_MLU}>:dsa_metadata.h>
     dsa_topk_share_plan.h
     dp_utils.h
     add_matmul.h
@@ -37,7 +36,7 @@ cc_library(
     qwen3_attention.cpp
     qwen2_vision_attention.cpp
     qwen3_next_rms_norm.cpp
-    deepseek_v4_rotary_embedding.cpp
+    $<$<BOOL:${USE_MLU}>:deepseek_v4_rotary_embedding.cpp>
     partial_rotary_embedding.cpp
     ada_layer_norm.cpp
     rms_norm_gated.cpp
@@ -54,7 +53,6 @@ cc_library(
     attention_metadata_builder.cpp
     kv_shard_batch_metadata.cpp
     dcp_attention_merge.cpp
-    dsa_metadata_builder.cpp
     dp_utils.cpp
     add_matmul.cpp
     moe_fused_topk.cpp

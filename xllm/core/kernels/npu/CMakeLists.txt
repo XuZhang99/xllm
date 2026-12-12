@@ -35,10 +35,6 @@ cc_library(
     npu_grouped_matmul.cpp
     npu_moe_gating_topk_softmax.cpp
     "${PROJECT_SOURCE_DIR}/xllm-kernel/csrc/npu/mega_moe.cpp"
-    "${PROJECT_SOURCE_DIR}/xllm-kernel/csrc/npu/dispatch_ffn_combine.cpp"
-    "${PROJECT_SOURCE_DIR}/xllm-kernel/csrc/npu/dispatch_gmm_combine_decode.cpp"
-    npu_moe_distribute_combine_v2.cpp
-    npu_moe_distribute_dispatch_v2.cpp
     npu_moe_init_routing_v2.cpp
     npu_moe_token_unpermute.cpp
     rope.cpp

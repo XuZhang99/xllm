@@ -17,9 +17,7 @@
 Orchestrates the model's sliding attention, Compressed Sparse Attention (CSA),
 and Heavily Compressed Attention (HCA) layers. It consumes the legacy xLLM
 runtime :class:`DsaMetadata` contract built by :mod:`dsa_metadata` and drives
-``sparse_attn_sharedkv``, KV compression, and the CSA lightning indexer. This is
-the Python counterpart of C++ ``DSAttentionImpl``
-(``core/layers/npu_torch/deepseek_sparse_attention.cpp``).
+``sparse_attn_sharedkv``, KV compression, and the CSA lightning indexer.
 
 The backend owns no KV storage: caches are bound from the C++ executor's
 ``LayerCache`` 11-tuple. Per step it builds current-forward metadata, resolves
@@ -81,7 +79,7 @@ def _uses_prefill_attention(metadata: AttentionMetadata) -> bool:
 
 @dataclass
 class _CompressedAttentionCacheMapping:
-    """Per-layer resolved cache indices (mirrors C++ ``DsaCacheMapping``)."""
+    """Per-layer cache indices."""
 
     cmp_cache_idx: int = -1
     index_cache_idx: int = -1
@@ -557,7 +555,7 @@ class DsaAttentionBackend(AttentionBackend):
         is_prefill = _uses_prefill_attention(metadata)
         is_chunked_prefill = metadata.is_chunked_prefill
         use_temporary_prefill_kv = is_prefill and not is_chunked_prefill
-        # 1) Prepare ori_kv for attention (mirrors C++ :790-816).
+        # 1) Prepare ori_kv for attention.
         # Full prefill: use kv directly as temporary PA_ND (don't scatter to paged).
         # Decode/chunked: scatter to paged SWA cache.
         ori_kv = layer_cache.swa
@@ -565,8 +563,7 @@ class DsaAttentionBackend(AttentionBackend):
         ori_block_table = _get_layer_cache_tensor(compressed_metadata.block_tables, layer_id, mapping.ori_cache_idx)
         cp_ctx = compressed_metadata.v4_cp_context
         if use_temporary_prefill_kv:
-            # Prefill: build temporary PA_ND cache from kv (mirrors C++
-            # build_prefill_pa_nd_kv, deepseek_sparse_attention.cpp:272-368).
+            # Full prefill uses a temporary PA_ND cache.
             ori_kv_for_attn, ori_block_table_for_attn = _build_prefill_pa_nd_kv(
                 k,
                 cp_ctx.global_q_cu_seq_lens if cp_ctx is not None else compressed_metadata.actual_seq_lengths_query,
@@ -588,14 +585,10 @@ class DsaAttentionBackend(AttentionBackend):
 
         seq_q = compressed_metadata.actual_seq_lengths_query
         seq_kv = compressed_metadata.actual_seq_lengths_kv
-        # Match C++ DSAttention's optional contract exactly: prefill and
-        # chunked prefill pass query cu-seqlens, while decode leaves
-        # cu_seqlens_ori_kv as std::nullopt. A defined empty tensor selects a
+        # Decode must omit cu_seqlens_ori_kv. An empty tensor selects a
         # different ACL optional-input path and causes small decode drift.
         if is_prefill:
-            # C++ uses the local KV window cumsum under prefill CP, and the
-            # query cumsum otherwise. This must match the value baked into the
-            # precomputed sparse metadata by build_precomputed_metadata.
+            # Match the cumulative lengths used to precompute sparse metadata.
             cu_seqlens_ori_kv_for_attn = cp_ctx.local_kv_cu_seq_lens if cp_ctx is not None else seq_q
         else:
             cu_seqlens_ori_kv_for_attn = None
@@ -626,13 +619,10 @@ class DsaAttentionBackend(AttentionBackend):
             cmp_block_table=cmp_block_table if compress_ratio > 1 else None,
             cu_seqlens_q=seq_q,
             cu_seqlens_ori_kv=cu_seqlens_ori_kv_for_attn,
-            # C++ passes nullopt for compressed KV cu-seqlens; cmp_kv is PA_ND
-            # and addressed through cmp_block_table/topk.
+            # The block table and top-k indices address compressed KV directly.
             cu_seqlens_cmp_kv=None,
             seqused_q=None,
             seqused_kv=seq_kv,
-            # sinks: the attention sink parameter (attn_sink) is required by the
-            # sparse_attn_sharedkv kernel (C++ :949 passes attn_sink_ when loaded).
             sinks=sinks,
             metadata=sparse_meta,
             softmax_scale=q.size(-1) ** -0.5,
@@ -643,9 +633,8 @@ class DsaAttentionBackend(AttentionBackend):
             return_softmax_lse=False,
         )
         # Full prefill reads a temporary PA_ND cache so attention does not
-        # depend on the persistent SWA cache. Match C++ step 8 by writing the
-        # projected KV into the persistent cache only after that attention
-        # finishes; decode reads this cache on the next forward.
+        # depend on the persistent SWA cache. Update it after attention for
+        # the next decode step.
         if use_temporary_prefill_kv and ori_kv is not None and ori_slot is not None:
             scatter_by_slot(ori_kv, ori_slot, k)
         return out
@@ -709,7 +698,7 @@ class DsaAttentionBackend(AttentionBackend):
                 compressed_metadata.kv_cu_seq_lens if compressed_metadata.v4_cp_context is not None else seq_q
             )
         # Metadata kernels enqueue asynchronously. Retain their tensor inputs
-        # on the current forward's DsaMetadata, as C++ DSAMetadata does.
+        # on the current forward's DsaMetadata.
         compressed_metadata.precomputed_metadata_inputs = (
             seq_q,
             seq_kv,
@@ -786,11 +775,6 @@ class DsaAttentionBackend(AttentionBackend):
                     layer_tensors[index] = move(tensor)
 
 
-# ---------------------------------------------------------------------------
-# Helpers (faithful ports of C++ free functions).
-# ---------------------------------------------------------------------------
-
-
 def _build_prefill_pa_nd_kv(
     kv: torch.Tensor,
     cu_seqlens: torch.Tensor,
@@ -798,11 +782,7 @@ def _build_prefill_pa_nd_kv(
     block_size: int,
     cu_seqlens_dst: torch.Tensor | None = None,
 ) -> tuple[torch.Tensor, torch.Tensor]:
-    """Python port of C++ build_prefill_pa_nd_kv (deepseek_sparse_attention.cpp:272-368).
-
-    Builds a temporary PA_ND format KV cache from the current forward's kv
-    tensor, for full prefill attention (no paged cache needed).
-    """
+    """Build a temporary PA_ND cache for full prefill attention."""
     if cu_seqlens.numel() <= 1:
         return torch.empty(0), torch.empty(0)
 
@@ -868,7 +848,6 @@ def _get_layer_cache_tensor(
     layer_id: int,
     cache_idx: int,
 ) -> torch.Tensor | None:
-    """Python port of ``get_layer_cache_tensor`` (deepseek_sparse_attention.cpp:80)."""
     if layer_id < 0 or layer_id >= len(layer_tensors) or cache_idx < 0 or cache_idx >= len(layer_tensors[layer_id]):
         return None
     return layer_tensors[layer_id][cache_idx]
@@ -879,11 +858,7 @@ def scatter_by_slot(
     slot_mapping: torch.Tensor,
     value: torch.Tensor | None,
 ) -> None:
-    """Python port of ``scatter_by_slot`` (deepseek_sparse_attention.cpp:200).
-
-    Writes ``value`` rows into the paged ``cache`` at the physical slots given by
-    ``slot_mapping`` (= block_id * block_size + offset).
-    """
+    """Write value rows at the physical slots in slot_mapping."""
     if value is None or value.numel() == 0 or cache.numel() == 0 or slot_mapping.numel() == 0:
         return
     value_2d = value.reshape(-1, value.size(-1))

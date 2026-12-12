@@ -14,12 +14,8 @@
 
 """DeepSeek-V4 Python model (DSA sparse attention, TORCH backend).
 
-Structural port of the C++ ``DeepseekV4ModelImpl`` /
-``DeepseekV4DecoderLayerImpl`` / ``DSAttentionImpl`` (xllm/models/llm/
-deepseek_v4.h, xllm/core/layers/deepseek_v4_decoder_layer.cpp,
-xllm/core/layers/npu_torch/deepseek_sparse_attention.cpp). Reuses the W8A8
-linear / MLP / MoE / YaRN-RoPE / weight-loader primitives from
-``deepseek_v32`` and adds the DeepSeek-V4-specific pieces:
+The model reuses W8A8 linear layers, MLP, MoE, YaRN-RoPE and weight loading
+from ``deepseek_v32``. DeepSeek-V4 adds the following components.
 
   * ``DeepseekV4Config`` -- reads the DSV4 fields (compress_ratios, window_size,
     o_lora_rank, o_groups, hc_*, index_*).
@@ -234,7 +230,7 @@ def _compress_kv(
     kv_block_table = _get_layer_cache_tensor(block_tables, layer_id, kv_cache_idx)
     score_block_table = _get_layer_cache_tensor(block_tables, layer_id, score_cache_idx)
 
-    # C++ keeps the tiling metadata on the host. Only tensor inputs consumed by
+    # Keep the tiling metadata on the host. Only tensor inputs consumed by
     # the AICore kernel are converted to the required BF16 device representation.
     seq_q = dsa.actual_seq_lengths_query
     cp_ctx = dsa.v4_cp_context
@@ -455,12 +451,7 @@ class DeepseekV4Config:
 
 
 class DeepseekV4RotaryEmbedding(nn.Module):
-    """Compact-cache equivalent of C++ DeepseekV4RotaryEmbedding.
-
-    C++ keeps cache length and YaRN's old-context length as separate inputs.
-    The generic Python DeepseekYarnRotaryEmbedding derives cache length as
-    ``old_context * factor``, which cannot represent the native DSV4 call.
-    """
+    """Compact RoPE cache with independent cache length and YaRN context length."""
 
     _cache_lock = threading.Lock()
     _cache_by_descriptor: dict[tuple[Any, ...], torch.Tensor] = {}
@@ -556,7 +547,7 @@ class _DeepseekHyperConnection(nn.Module):
         self.sinkhorn_iters = cfg.hc_sinkhorn_iters
         mix_hc = (2 + cfg.hc_mult) * cfg.hc_mult
         hc_dim = cfg.hc_mult * cfg.hidden_size
-        # hc_fn/scale/base per sub-block. C++ registers these as float32.
+        # Keep hc_fn, hc_scale and hc_base in float32 for each sub-block.
         for part in ("attn", "ffn"):
             self.register_parameter(
                 f"hc_{part}_fn",
@@ -575,11 +566,9 @@ class _DeepseekHyperConnection(nn.Module):
 class DeepseekV4HyperConnection(_DeepseekHyperConnection):
     """HyperConnection residual path (hc_pre + hc_post).
 
-    Faithful port of the C++ ``DeepseekV4DecoderLayerImpl::hc_pre``/``hc_post``
-    (deepseek_v4_decoder_layer.cpp:238+), which call the registered NPU
-    ``hc_pre``/``hc_post`` kernels. hc_pre mixes the hc_mult parallel residual
-    streams into one sub-block input (via Sinkhorn); hc_post combines the
-    sub-block output with the residual. Weight shapes match the checkpoint:
+    The NPU hc_pre kernel mixes the hc_mult parallel residual streams into
+    one sub-block input via Sinkhorn. The hc_post kernel combines the
+    sub-block output with the residual. Checkpoint weight shapes are
     ``hc_fn = [mix_hc, hc_dim]`` where ``mix_hc = (2+hc_mult)*hc_mult`` and
     ``hc_dim = hc_mult*hidden``; ``hc_base = [mix_hc]``; ``hc_scale = [3]``.
     """
@@ -612,9 +601,8 @@ class DeepseekV4HyperConnection(_DeepseekHyperConnection):
     ) -> torch.Tensor:
         """Call the registered hc_post kernel: combine sub-block output + residual.
 
-        Faithful port of C++ (decoder_layer.cpp:258-272): when x=2D, residual=3D,
-        post=2D, comb=3D, unsqueeze(0) all inputs (kernel expects 3D/4D/3D/4D),
-        then squeeze(0) the output.
+        The kernel expects ranks 3/4/3/4. Add a batch dimension to unbatched
+        inputs and remove it from the output.
         """
         if sub_out.dim() == 2 and residual.dim() == 3 and post.dim() == 2 and comb.dim() == 3:
             out = kernels.hc_post(
@@ -637,8 +625,7 @@ class DeepseekV4Attention(Attention):
 
     Projects q/kv (W8A8), applies RoPE, hands q/kv to the DSA backend
     (``backend.execute``), then runs the two-stage o_a/o_b output projection.
-    The compressor + indexer are wired through backend callbacks so the
-    attention forward stays a thin orchestrator matching the C++ flow.
+    Backend callbacks run the compressor and indexer.
     """
 
     def __init__(
@@ -677,8 +664,7 @@ class DeepseekV4Attention(Attention):
         )
         self.attn_sink_loaded = False
         # q/kv down-projections (W8A8).
-        # Native DSV4 keeps dynamic-W8A8 weights in checkpoint [N, K] layout
-        # and calls quant_matmul with transpose2=true.
+        # Keep checkpoint [N, K] layout for quant_matmul with transpose2=true.
         self.q_a_proj = W8A8DynamicLinear(
             cfg.hidden_size,
             cfg.q_lora_rank,
@@ -706,14 +692,13 @@ class DeepseekV4Attention(Attention):
         )
         # Two-stage output projection: o_a (column) -> grouped low-rank -> o_b (row).
         # o_a input is the per-group head slice = global_num_heads * head_dim / o_groups
-        # (uses the GLOBAL head count, not the TP-local one); C++ matches this.
+        # Use the global head count here.
         assert cfg.o_groups % tp == 0
         self.n_local_groups = cfg.o_groups // tp
         self.o_lora_rank = cfg.o_lora_rank
         o_a_in = (cfg.n_heads * head_dim) // cfg.o_groups
         # ColumnParallelLinear takes out_features_PER_PARTITION, so shard the
-        # full o_groups*o_lora output by tp (matches the C++ ColumnParallelLinear
-        # which hands the per-partition count).
+        # full o_groups*o_lora output by tp.
         self.o_a_proj = ColumnParallelLinear(
             o_a_in,
             (cfg.o_groups * cfg.o_lora_rank) // tp,
@@ -735,10 +720,8 @@ class DeepseekV4Attention(Attention):
         self.indexer: DeepseekV4Indexer | None = (
             DeepseekV4Indexer(cfg, device) if compress_ratio == 4 and cfg.index_topk > 0 else None
         )
-        # Cmp_kv compressor (separate from the indexer compressor). C++ DSA
-        # attention has its own CompressorImpl with head_dim_=512 (attention
-        # head_dim), distinct from the indexer's head_dim_=128. Weights loaded
-        # from attn.compressor.* (not attn.indexer.compressor.*).
+        # The attention compressor uses head_dim and attn.compressor.* weights.
+        # The indexer has a separate compressor with index_head_dim.
         # wkv/wgate out = coff * head_dim (coff=2 for C4, 1 for C128);
         # norm=head_dim; ape=[4, coff*head_dim].
         cmp_hd = head_dim  # attention head_dim=512, NOT index_head_dim=128
@@ -843,9 +826,8 @@ class DeepseekV4Attention(Attention):
         # Two-stage output projection (o_a -> grouped -> o_b).
         num_tokens = attn_out.size(0)
         out = attn_out.view(num_tokens, self.n_local_groups, -1)
-        # Match C++ DSAttentionImpl exactly. A flattened F.linear is
-        # mathematically equivalent but selects a different NPU accumulation
-        # path and produces layer-by-layer BF16 drift.
+        # Flattening this into F.linear changes NPU accumulation order and
+        # produces layer-by-layer BF16 drift.
         wo_a = self.o_a_proj.weight.view(self.n_local_groups, self.o_lora_rank, -1)
         o_low = torch.einsum("tgd,grd->tgr", out, wo_a)
         o = self.o_b_proj(o_low.reshape(num_tokens, -1))
@@ -881,10 +863,8 @@ class DeepseekV4Attention(Attention):
 class DeepseekV4Indexer(nn.Module):
     """DeepSeek-V4 indexer: Hadamard rotation + compressor + quant lightning.
 
-    Faithful to the C++ ``DeepseekV4IndexerImpl`` (deepseek_v4_indexer.cpp):
-    Hadamard-rotates the compressed key, runs the NSA compressor, scatters the
-    compressed key into the paged index cache, then runs the quantized lightning
-    indexer to pick top-k compressed blocks.
+    Rotate the compressed keys with a Hadamard transform, scatter them into
+    the paged index cache, then select the top-k compressed blocks.
     """
 
     def __init__(self, cfg: DeepseekV4Config, device: torch.device) -> None:
@@ -897,9 +877,7 @@ class DeepseekV4Indexer(nn.Module):
         self.topk = cfg.index_topk
         self.dtype = dtype
         self.hadamard_scale = cfg.index_head_dim**-0.5 if cfg.index_head_dim else 1.0
-        # indexer q projection + scoring weights + compressor (K projection is
-        # done by the compressor's wkv, so there is no separate wk/k_norm --
-        # matches C++ DeepseekV4IndexerImpl).
+        # The compressor's wkv projection supplies the index keys.
         self.wq_b = W8A8DynamicLinear(
             cfg.q_lora_rank,
             self.n_head * self.head_dim,
@@ -939,22 +917,14 @@ class DeepseekV4Indexer(nn.Module):
     ) -> torch.Tensor:
         """Quantized lightning indexer: returns top-k compressed block indices.
 
-        Faithful port of C++ ``DeepseekV4IndexerImpl::select_qli``
-        (deepseek_v4_indexer.cpp:393-555). The C++ path does NOT just read a
-        pre-filled index cache -- it rebuilds it every call:
-          build_query(qr, qr_pertoken_scale) -> q; partial RoPE + Hadamard(q);
-          compress_kv(hidden) -> kv; Hadamard(kv); dynamic_quant_int8(kv) ->
-          kv_quant + kv_scale; scatter kv_quant -> index_cache, kv_scale ->
-          indexer_scale (via slot_mapping); then quant_lightning_indexer.
-        Python mirrors that, otherwise index_cache/indexer_scale hold stale or
-        uninitialized data and the returned topk addresses out-of-range blocks
-        (507015 aicore in sparse_attn_sharedkv).
+        Refresh the quantized keys and scales in the current slots before
+        selecting blocks. Stale index data can produce out-of-range block
+        addresses in sparse_attn_sharedkv.
         """
         if layer_cache.index is None:
             return torch.empty(0, dtype=torch.int32)
         index_cache = layer_cache.index
         device = index_cache.device
-        # --- build_query (C++ 310-335): wq_b W8A8 matmul over pre-quantized qr. ---
         q_idx = self.wq_b.forward_quantized(qr, qr_pertoken_scale).view(-1, self.n_head, self.head_dim)
         if self.rope_dim > 0:
             cos, sin = dsa.input_rope_by_ratio[4]
@@ -962,10 +932,8 @@ class DeepseekV4Indexer(nn.Module):
             kernels.npu_inplace_partial_rotary_mul(
                 q_idx, cos.to(q_idx.dtype), sin.to(q_idx.dtype), rope_start_dim, self.rope_dim
             )
-        # --- Hadamard rotation on q (C++ 423-424). ---
         hadamard = self._get_hadamard(device)
         q_idx = _rotate_hadamard(q_idx, hadamard, self.hadamard_scale)
-        # --- build_weights(hidden) (C++ 337-340, 456). ---
         softmax_mul = (self.head_dim**-0.5) * (self.n_head**-0.5)
         weights = self.weights_proj(hidden) * softmax_mul
         # --- Rebuild index cache: compress_kv -> Hadamard -> quant -> scatter. ---
@@ -1008,10 +976,8 @@ class DeepseekV4Indexer(nn.Module):
             query_seq_lens = query_seq_lens[1:]
         key_seq_lens = dsa.actual_seq_lengths_kv
         qli_metadata = dsa.qli_metadata
-        # C++ packs the current forward's DSA metadata onto the runtime device
-        # before building and invoking QLI. Python follows the same ownership
-        # contract in DsaAttentionBackend.prepare_dsa_metadata_for_forward();
-        # do not create per-call copies here because they hide lifecycle bugs.
+        # The attention backend owns device metadata for the current forward.
+        # Per-call copies here would hide lifetime errors.
         for name, tensor in (
             ("query_seq_lens", query_seq_lens),
             ("key_seq_lens", key_seq_lens),
@@ -1040,8 +1006,7 @@ class DeepseekV4Indexer(nn.Module):
     def _get_hadamard(self, device: torch.device) -> torch.Tensor:
         """Build (or cache) the Sylvester Hadamard matrix for head_dim.
 
-        Mirrors C++ ``create_hadamard_matrix`` (index_head_dim_padded = next
-        pow2 >= head_dim, normalize=False). Cached on the module.
+        Pad head_dim to the next power of two and keep the matrix unnormalized.
         """
         cached = getattr(self, "_hadamard_matrix", None)
         if cached is not None and cached.device == device:
@@ -1063,9 +1028,7 @@ class DeepseekV4Indexer(nn.Module):
 def _rotate_hadamard(x: torch.Tensor, hadamard: torch.Tensor, scale: float) -> torch.Tensor:
     """Apply the Hadamard transform to the last dim of ``x``.
 
-    Faithful port of C++ ``rotate_activation_with_hadamard`` ->
-    ``hadamard_transform_ref`` (deepseek_v4_indexer.cpp:61-87): pad the last
-    dim to ``hadamard.size(0)`` (next pow2), matmul, slice back, scale.
+    Pad to the next power of two, multiply, trim to the original width and scale.
     """
     if hadamard is None or hadamard.numel() == 0:
         return x
@@ -1094,8 +1057,7 @@ class DeepseekV4MoE(nn.Module):
 
     Uses ``moe_gating_top_k_hash`` for routing (hash layers) or bias-based
     routing (non-hash layers), then ``grouped_moe_with_selected_experts`` for
-    expert computation, plus shared experts. Mirrors C++ DeepseekV4GateImpl +
-    FusedMoEImpl::forward_with_selected_experts.
+    expert computation, plus shared experts.
     """
 
     def __init__(self, cfg: DeepseekV4Config, layer_id: int, device: torch.device) -> None:
@@ -1107,8 +1069,6 @@ class DeepseekV4MoE(nn.Module):
         self.routed_scaling = cfg.routed_scaling_factor
         self.hash_layer = 0 <= layer_id < cfg.n_hash_layers
         self.gate_norm_type = {"softmax": 0, "sigmoid": 1}.get(cfg.scoring_func, 2)
-        # EP: each rank holds num_experts_per_rank experts (not all).
-        # Mirrors C++ FusedMoEImpl (fused_moe.cpp:420-421).
         ep_size = cfg.ep_size if cfg.ep_size > 0 else cfg.tp_size
         ep_rank = cfg.ep_rank if cfg.ep_size > 0 else cfg.tp_rank
         # Attention TP and MoE TP are independent under orthogonal CP. C++
@@ -1149,8 +1109,7 @@ class DeepseekV4MoE(nn.Module):
                 requires_grad=False,
             )
 
-        # Expert weights — EP sharded: each rank holds num_experts_per_rank experts
-        # (not all n_routed_experts). Mirrors C++ FusedMoEImpl (fused_moe.cpp:605-624).
+        # Each EP rank stores only its local expert weights.
         self.experts_w13 = nn.Parameter(torch.empty(0, dtype=torch.int8, device=device), requires_grad=False)
         self.experts_w2 = nn.Parameter(torch.empty(0, dtype=torch.int8, device=device), requires_grad=False)
         self.register_buffer("experts_w13_scale", torch.empty(0, dtype=torch.float32, device=device))
@@ -1166,10 +1125,7 @@ class DeepseekV4MoE(nn.Module):
         self.register_buffer("experts_w2_scale_bias", torch.empty(0, dtype=torch.float32, device=device))
 
         self.shared_experts = DeepseekV3MLP(cfg, device, expert_shard=(self.moe_tp_size, self.moe_tp_rank))
-        # C++ applies this optional gate only when its checkpoint weight is
-        # present. Keep the module registered so the parameter ownership and
-        # forward structure match FusedMoEImpl without changing ungated
-        # checkpoints.
+        # Apply the optional gate only when the checkpoint supplies its weight.
         self.shared_expert_gate = nn.Linear(cfg.hidden_size, 1, bias=False, dtype=dtype, device=device)
         self.shared_expert_gate_is_loaded = False
 
@@ -1252,7 +1208,7 @@ class DeepseekV4MoE(nn.Module):
             out_flag=False,
         )
 
-        # 2) EP: zero out non-local expert weights (C++ fused_moe.cpp:843-850).
+        # 2) Zero out non-local expert weights before EP reduction.
         ep_size = self.cfg.ep_size if self.cfg.ep_size > 0 else self.cfg.tp_size
         if ep_size > 1:
             local_mask = (topk_idx >= self.start_expert_id) & (
@@ -1346,7 +1302,7 @@ class DeepseekV4MoE(nn.Module):
                 self.num_experts_per_rank,
                 self.cfg.swiglu_limit,
             )
-        # 4) Shared experts + C++-ordered TP/EP reductions.
+        # 4) Shared experts and TP/EP reductions.
         shared_out = self.shared_experts(hidden)
         if self.shared_expert_gate_is_loaded:
             shared_gate = torch.sigmoid(self.shared_expert_gate(hidden))
@@ -1356,15 +1312,7 @@ class DeepseekV4MoE(nn.Module):
         return scatter_state.scatter(output)
 
     def _reduce_moe_outputs(self, routed_out: torch.Tensor, shared_out: torch.Tensor) -> torch.Tensor:
-        """Reduce routed/shared results in the C++ ``FusedMoEImpl`` order.
-
-        With both MoE TP and EP enabled, routed and shared outputs are partial
-        on different dimensions.  C++ reduces each partial over MoE TP first,
-        reduces routed over MoE EP, then reduces shared over MoE TP before
-        adding the two results (fused_moe.cpp:2158-2181).  Keeping this order
-        also keeps every rank in both process groups in the same collective
-        sequence.
-        """
+        """Reduce routed and shared outputs in the same collective order on every rank."""
         ep_size = self.cfg.ep_size if self.cfg.ep_size > 0 else self.cfg.tp_size
         if distributed is None and (ep_size > 1 or self.moe_tp_size > 1):
             raise RuntimeError("Python distributed collectives are unavailable")
@@ -1437,8 +1385,7 @@ class DeepseekV4DecoderLayer(nn.Module):
         hidden: torch.Tensor,
         input_ids: torch.Tensor | None = None,
     ) -> torch.Tensor:
-        # Match DeepseekV4DecoderLayerImpl::forward exactly: HyperConnection
-        # selects the 2D sub-input first, then RMSNorm is applied to that input.
+        # Select the 2D sub-block input before applying RMSNorm.
         residual_attn = hidden
         attn_input, post_attn, comb_attn = self.hc.hc_pre(
             hidden,
@@ -1474,10 +1421,7 @@ def _build_rotary_tables(
     cfg: DeepseekV4Config,
     device: torch.device,
 ) -> tuple[DeepseekV4RotaryEmbedding, DeepseekV4RotaryEmbedding]:
-    # Match the native loader's fallback to max_position_embeddings for the
-    # original context length, rather than the nested rope_scaling value.
-    # Compressed caches use compress_rope_theta and no mscale amplitude,
-    # matching the native C4/C128 cache groups.
+    # Compressed caches use compress_rope_theta without mscale amplification.
     rotary, compress_rotary = (
         DeepseekV4RotaryEmbedding(
             cfg.qk_rope_head_dim,
@@ -1568,8 +1512,7 @@ class DeepseekV4Model(_DeepseekV4ForwardSetup, nn.Module):
     def _hc_head(self, x: torch.Tensor) -> torch.Tensor:
         """Final HyperConnection head.
 
-        Matches C++ DeepseekV4ModelImpl::hc_head: this final merge is not the
-        per-layer Sinkhorn hc_pre kernel. Its checkpoint weights have shapes
+        The final merge uses checkpoint weights with shapes
         hc_head_fn=[hc_mult, hc_mult*hidden], hc_head_base=[hc_mult], and
         hc_head_scale=[1].
         """
@@ -1587,8 +1530,6 @@ class DeepseekV4Model(_DeepseekV4ForwardSetup, nn.Module):
     ) -> torch.Tensor | tuple[torch.Tensor, torch.Tensor]:
         cp_ctx = self._prepare_dsa_forward(get_forward_context(), positions.to(torch.int64).contiguous())
         hidden = self.embed_tokens(input_ids)
-        # Expand hidden into hc_mult parallel residual streams for the
-        # HyperConnection decoder layers (C++ flat_hc does this reshape).
         if cp_ctx is not None:
             # Queries use CP-local rows; MoE token IDs retain global order.
             hidden = cp_ctx.shard_rows(hidden)

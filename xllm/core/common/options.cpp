@@ -197,7 +197,7 @@ void Options::validate(std::string_view model_type) const {
       CHECK(Platform::is_npu())
           << algorithm << " block-diffusion draft is not supported on "
           << Platform::type_str() << ".";
-      CHECK(cp_size() <= 1 || is_deepseek_v4_family(model_type))
+      CHECK_LE(cp_size(), 1)
           << "Block-diffusion speculative decoding does not support "
              "context parallelism (cp_size > 1).";
     }

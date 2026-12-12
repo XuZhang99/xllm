@@ -246,7 +246,6 @@ GraphPersistentParam::GraphPersistentParam(const ModelArgs& args,
 
   if (args.head_dim() != 0 && !supports_mla_graph_kv_bucketing_ &&
       args.model_type() != "deepseek_v32" &&
-      !is_deepseek_v4_family(args.model_type()) &&
       args.model_type() != "glm_moe_dsa") {
     initialize_paged_attention_plan_context(device);
   }

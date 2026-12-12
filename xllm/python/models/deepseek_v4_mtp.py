@@ -227,8 +227,7 @@ class DeepseekV4MtpForCausalLM(DeepseekV4ForCausalLM):
                     _require_tensor(loader, checkpoint_prefix + name, f"DeepSeek-V4 MTP layer {layer_id} {name}"),
                 )
 
-        # Match C++ DeepseekV4MtpModelImpl::load_state_dict: the embedding,
-        # final norm and output head come from the first draft layer's prefix.
+        # The first draft layer provides the embedding, final norm and output head.
         first_prefix = layer_prefixes[0]
         embed_key = _require_checkpoint_key(
             loader,

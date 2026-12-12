@@ -12,20 +12,11 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-"""DeepSeek-V4 DSA metadata construction (faithful Python port of the C++
-``DSAMetadataBuilder`` in ``core/layers/common/dsa_metadata_builder.cpp``).
+"""Build DeepSeek-V4 sparse attention metadata.
 
-This is the Python-path counterpart of the C++ ``build_dsa_fields`` step: it
-turns the framework-allocated ``multi_block_tables`` (per-manager block tables,
-exposed through ``AttentionMetadataView``) plus the per-layer
-``caches_info`` / ``group_infos`` (rebuilt from ``compress_ratios`` +
-``window_size``) into the per-layer ``block_tables`` / ``slot_mappings`` the
-DSA attention kernel consumes, along with the c4/c128 compressed positions,
-sequence-length metadata.
-
-The C++ model forward builds this inside ``DeepseekV4ModelImpl``; under
-``--model_impl python`` the C++ forward never runs, so the Python DSA attention
-backend builds it here from the same inputs.
+Expand the block tables from AttentionMetadataView into per-layer tables and
+slot mappings using each layer's compression ratio and sliding window. Compute
+compressed positions and sequence lengths once per forward.
 """
 
 from __future__ import annotations
@@ -105,21 +96,17 @@ class DsaMetadata:
 
     # Keep AICPU metadata-builder inputs alive until all asynchronously
     # enqueued kernels (and, for ACL graph, the captured graph entry) are done.
-    # C++ gets this lifetime from the owning DSAMetadata fields; Python creates
-    # additional empty optional tensors and device copies while precomputing.
     precomputed_metadata_inputs: tuple[torch.Tensor, ...] = ()
 
     # Owns the NPU storage for request-shaped metadata packed in prepare().
-    # Tensor fields above may be views into this buffer, matching C++
-    # DSAMetadata::packed_metadata_buffer.
+    # Tensor fields above may be views into this buffer.
     packed_metadata_buffer: torch.Tensor | None = None
 
     is_acl_graph: bool = False
 
     graph_token_capacity: int = 0
 
-    # Per-forward DeepSeek-V4 context-parallel state. This is the Python
-    # counterpart of DSAMetadata::v4_cp_context; it is populated only for
+    # Context-parallel state belongs only to the current forward. It is set for
     # prefill when cp_size > 1 and must never survive into a later forward.
     v4_cp_context: DeepseekV4CpContext | None = None
 
@@ -216,7 +203,7 @@ def build_deepseek_v41_cache_config(
 
 
 class DsaMetadataBuilder:
-    """Faithful Python port of ``DSAMetadataBuilder`` (dsa_metadata_builder.cpp).
+    """Build per-layer cache metadata for sparse attention.
 
     Construct once per model (with the static ``caches_info`` / ``group_infos``),
     then call :meth:`build` every forward to expand the per-manager block tables
@@ -372,7 +359,6 @@ class DsaMetadataBuilder:
             dsa.slot_mappings.append(slot_mappings)
         return dsa
 
-    # -- TOKEN group (process_token_group, cpp:364-464) --------------------
     # Commits only the compressed rows crossed by the current forward step.
 
     def _process_token_group(
@@ -406,7 +392,6 @@ class DsaMetadataBuilder:
             return out_bt, out_slots
         return raw_bt, out_slots
 
-    # -- SWA group (process_swa_group, cpp:466-572) ------------------------
     # Writes only the current forward's query tokens, ring-indexed by position.
 
     def _process_swa_group(

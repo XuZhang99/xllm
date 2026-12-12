@@ -439,15 +439,6 @@ torch::Tensor fused_adalayer_norm(AdaLayerNormParams& params) {
   return params.output;
 }
 
-std::tuple<torch::Tensor, torch::Tensor> rms_norm_dynamic_quant(
-    RmsNormDynamicQuantParams& params) {
-#if defined(USE_NPU)
-  return npu::rms_norm_dynamic_quant(params.input, params.weight, params.eps);
-#else
-  NOT_IMPLEMENTED();
-#endif
-}
-
 torch::Tensor matmul(MatmulParams& params) {
 #if defined(USE_MLU)
   return mlu::matmul(
@@ -1103,141 +1094,6 @@ moe_init_routing_v2(MoeInitRoutingV2Params& params) {
 #endif
 }
 
-std::tuple<torch::Tensor,
-           torch::Tensor,
-           torch::Tensor,
-           torch::Tensor,
-           torch::Tensor,
-           torch::Tensor,
-           torch::Tensor>
-moe_distribute_dispatch_v2(MoeDistributeDispatchV2Params& params) {
-#if defined(USE_NPU)
-  return npu::apply_npu_moe_distribute_dispatch_v2(
-      params.x,
-      params.expert_ids,
-      params.expert_scales,
-      params.x_active_mask,
-      params.scales,
-      params.group_ep,
-      params.ep_world_size,
-      params.ep_rank_id,
-      params.moe_expert_num,
-      params.group_tp,
-      params.tp_world_size,
-      params.tp_rank_id,
-      params.expert_shard_type,
-      params.shared_expert_num,
-      params.shared_expert_rank_num,
-      params.quant_mode,
-      params.global_bs,
-      params.expert_token_nums_type,
-      params.comm_alg);
-#else
-  NOT_IMPLEMENTED();
-#endif
-}
-
-torch::Tensor moe_distribute_combine_v2(MoeDistributeCombineV2Params& params) {
-#if defined(USE_NPU)
-  return npu::apply_npu_moe_distribute_combine_v2(
-      params.expand_x,
-      params.expert_ids,
-      params.assist_info_for_combine,
-      params.ep_send_counts,
-      params.expert_scales,
-      params.tp_send_counts,
-      params.x_active_mask,
-      params.expand_scales,
-      params.shared_expert_x,
-      params.group_ep,
-      params.ep_world_size,
-      params.ep_rank_id,
-      params.moe_expert_num,
-      params.group_tp,
-      params.tp_world_size,
-      params.tp_rank_id,
-      params.expert_shard_type,
-      params.shared_expert_num,
-      params.shared_expert_rank_num,
-      params.global_bs,
-      params.comm_quant_mode,
-      params.comm_alg);
-#else
-  NOT_IMPLEMENTED();
-#endif
-}
-
-bool has_moe_distribute_dispatch_combine_v2() {
-#if defined(USE_NPU)
-  return npu::has_moe_distribute_dispatch_combine_v2();
-#else
-  return false;
-#endif
-}
-
-std::tuple<torch::Tensor, torch::Tensor> dispatch_ffn_combine(
-    DispatchFFNCombineParams& params) {
-#if defined(USE_NPU)
-  return npu::apply_npu_dispatch_ffn_combine(params.x,
-                                             params.weight1,
-                                             params.weight2,
-                                             params.expert_ids,
-                                             params.scale1,
-                                             params.scale2,
-                                             params.probs,
-                                             params.x_active_mask,
-                                             params.group,
-                                             params.max_output_size,
-                                             params.swiglu_limit,
-                                             params.output,
-                                             params.expert_token_nums);
-#else
-  NOT_IMPLEMENTED();
-#endif
-}
-
-bool has_dispatch_ffn_combine() {
-#if defined(USE_NPU)
-  return npu::has_dispatch_ffn_combine();
-#else
-  return false;
-#endif
-}
-
-std::tuple<torch::Tensor, torch::Tensor> dispatch_gmm_combine_decode(
-    DispatchGmmCombineDecodeParams& params) {
-#if defined(USE_NPU)
-  return npu::apply_npu_dispatch_gmm_combine_decode(
-      params.x,
-      params.expert_ids,
-      params.gmm1_permuted_weight,
-      params.gmm1_permuted_weight_scale,
-      params.gmm2_weight,
-      params.gmm2_weight_scale,
-      params.expert_scales,
-      params.expert_smooth_scales,
-      params.x_active_mask,
-      params.group_ep,
-      params.ep_rank_size,
-      params.ep_rank_id,
-      params.moe_expert_num,
-      params.shared_expert_num,
-      params.shared_expert_rank_num,
-      params.quant_mode,
-      params.global_bs);
-#else
-  NOT_IMPLEMENTED();
-#endif
-}
-
-bool has_dispatch_gmm_combine_decode() {
-#if defined(USE_NPU)
-  return npu::has_dispatch_gmm_combine_decode();
-#else
-  return false;
-#endif
-}
-
 std::tuple<torch::Tensor, torch::Tensor> mega_moe(MegaMoeParams& params) {
 #if defined(USE_NPU)
   return npu::apply_npu_mega_moe(params.context,
@@ -1274,14 +1130,6 @@ bool has_mega_moe() {
   return npu::has_mega_moe();
 #else
   return false;
-#endif
-}
-
-torch::Tensor hc_post(HcPostParams& params) {
-#if defined(USE_NPU)
-  return npu::hc_post(params.x, params.residual, params.post, params.comb);
-#else
-  NOT_IMPLEMENTED();
 #endif
 }
 
@@ -1322,33 +1170,6 @@ std::pair<torch::Tensor, torch::Tensor> fused_gdn_gating(
 #endif
 }
 
-torch::Tensor quant_lightning_indexer(QuantLightningIndexerParams& params) {
-#if defined(USE_NPU)
-  return std::get<0>(npu::quant_lightning_indexer(
-      params.query,
-      params.key,
-      params.weights,
-      params.query_dequant_scale,
-      params.key_dequant_scale,
-      /*query_quant_mode=*/0,
-      /*key_quant_mode=*/0,
-      params.actual_seq_lengths_query,
-      params.actual_seq_lengths_key,
-      params.block_table,
-      params.metadata,
-      /*layout_query=*/"TND",
-      /*layout_key=*/"PA_BSND",
-      params.sparse_count,
-      /*sparse_mode=*/3,
-      /*pre_tokens=*/std::numeric_limits<int64_t>::max(),
-      /*next_tokens=*/std::numeric_limits<int64_t>::max(),
-      params.cmp_ratio,
-      /*return_value=*/false));
-#else
-  NOT_IMPLEMENTED();
-#endif
-}
-
 std::pair<torch::Tensor, torch::Tensor> fused_recurrent_gated_delta_rule(
     FusedRecurrentGatedDeltaRuleParams& params) {
 #if defined(USE_NPU)
@@ -1367,14 +1188,6 @@ std::pair<torch::Tensor, torch::Tensor> fused_recurrent_gated_delta_rule(
       params.use_qk_l2norm_in_kernel);
 #elif defined(USE_MUSA)
   return musa::fused_recurrent_gated_delta_rule(params);
-#else
-  NOT_IMPLEMENTED();
-#endif
-}
-
-torch::Tensor hc_pre_inv_rms(HcPreInvRmsParams& params) {
-#if defined(USE_NPU)
-  return npu::hc_pre_inv_rms(params.x, params.epsilon);
 #else
   NOT_IMPLEMENTED();
 #endif
@@ -1703,59 +1516,6 @@ torch::Tensor causal_conv1d_update(CausalConv1dUpdateParams& params) {
 #endif
 }
 
-std::tuple<torch::Tensor, torch::Tensor, torch::Tensor> hc_pre_sinkhorn(
-    HcPreSinkhornParams& params) {
-#if defined(USE_NPU)
-  return npu::hc_pre_sinkhorn(params.mixes,
-                              params.rsqrt,
-                              params.hc_scale,
-                              params.hc_base,
-                              params.x,
-                              params.hc_mult,
-                              params.hc_sinkhorn_iters,
-                              params.hc_eps);
-#else
-  NOT_IMPLEMENTED();
-#endif
-}
-
-std::tuple<torch::Tensor, torch::Tensor, torch::Tensor> hc_pre(
-    HcPreParams& params) {
-#if defined(USE_NPU)
-  return npu::hc_pre(params.x,
-                     params.hc_fn,
-                     params.hc_scale,
-                     params.hc_base,
-                     params.hc_mult,
-                     params.hc_sinkhorn_iters,
-                     params.norm_eps,
-                     params.hc_eps);
-#else
-  NOT_IMPLEMENTED();
-#endif
-}
-
-std::tuple<torch::Tensor, torch::Tensor, torch::Tensor> moe_gating_top_k_hash(
-    MoeGatingTopKHashParams& params) {
-#if defined(USE_NPU)
-  return npu::moe_gating_top_k_hash(params.x,
-                                    params.k,
-                                    params.bias,
-                                    params.input_ids,
-                                    params.tid2eid,
-                                    params.k_group,
-                                    params.group_count,
-                                    params.routed_scaling_factor,
-                                    params.eps,
-                                    params.group_select_mode,
-                                    params.renorm,
-                                    params.norm_type,
-                                    params.out_flag);
-#else
-  NOT_IMPLEMENTED();
-#endif
-}
-
 torch::Tensor gated_layer_norm(GatedLayerNormParams& params) {
 #if defined(USE_NPU)
   return npu::layer_norm_fwd_aclnn(params.x,
@@ -1784,38 +1544,6 @@ torch::Tensor gated_layer_norm(GatedLayerNormParams& params) {
                                params.norm_before_gate);
 #elif defined(USE_MUSA)
   return musa::gated_layer_norm(params);
-#else
-  NOT_IMPLEMENTED();
-#endif
-}
-
-std::tuple<torch::Tensor, torch::Tensor> sparse_attn_sharedkv(
-    SparseAttnSharedkvParams& params) {
-#if defined(USE_NPU)
-  return npu::sparse_attn_sharedkv(
-      params.q,
-      params.ori_kv,
-      params.cmp_kv,
-      params.ori_sparse_indices,
-      params.cmp_sparse_indices,
-      params.ori_block_table,
-      params.cmp_block_table,
-      params.cu_seqlens_q,
-      params.cu_seqlens_ori_kv,
-      params.cu_seqlens_cmp_kv,
-      params.seqused_q,
-      params.seqused_kv,
-      params.sinks,
-      params.metadata,
-      params.softmax_scale,
-      params.cmp_ratio,
-      /*ori_mask_mode=*/4,
-      /*cmp_mask_mode=*/3,
-      /*ori_win_left=*/std::max<int64_t>(params.sliding_window_, /*b=*/1) - 1,
-      /*ori_win_right=*/0,
-      params.layout_q,
-      params.layout_kv,
-      params.return_softmax_lse);
 #else
   NOT_IMPLEMENTED();
 #endif
@@ -1889,38 +1617,6 @@ void gemma_rms_norm(GemmaRMSNormParams& params) {
 #endif
 }
 
-std::tuple<torch::Tensor,
-           torch::Tensor,
-           torch::Tensor,
-           torch::Tensor,
-           torch::Tensor>
-compressor(CompressorParams& params) {
-#if defined(USE_NPU)
-  return npu::compressor(params.x,
-                         params.wkv,
-                         params.wgate,
-                         params.kv_state,
-                         params.score_state,
-                         params.ape,
-                         params.norm_weight,
-                         params.rope_sin,
-                         params.rope_cos,
-                         params.kv_block_table,
-                         params.score_block_table,
-                         params.cu_seqlens,
-                         params.seqused,
-                         params.start_pos,
-                         params.rope_head_dim,
-                         params.cmp_ratio,
-                         params.coff,
-                         params.norm_eps,
-                         params.rotary_mode,
-                         params.enable_grad);
-#else
-  NOT_IMPLEMENTED();
-#endif
-}
-
 std::tuple<torch::Tensor, torch::Tensor, torch::Tensor, torch::Tensor>
 split_qkv_rmsnorm_mrope(SplitQkvRmsnormMropeParams& params) {
 #if defined(USE_NPU)
@@ -1957,65 +1653,6 @@ torch::Tensor build_split_qkv_rmsnorm_mrope_gather_pattern(
 #if defined(USE_NPU)
   return npu::tilelang::build_split_qkv_rmsnorm_mrope_gather_pattern(
       rope_dim, mrope_section, is_interleaved, device);
-#else
-  NOT_IMPLEMENTED();
-#endif
-}
-
-torch::Tensor quant_lightning_indexer_metadata(
-    QuantLightningIndexerMetadataParams& params) {
-#if defined(USE_NPU)
-  return npu::quant_lightning_indexer_metadata(
-      params.num_heads_q,
-      params.num_heads_k,
-      params.head_dim,
-      /*query_quant_mode=*/0,
-      /*key_quant_mode=*/0,
-      params.actual_seq_lengths_query,
-      params.actual_seq_lengths_key,
-      params.actual_seq_lengths_key.size(/*dim=*/0),
-      params.max_seqlen_q,
-      params.max_seqlen_k,
-      /*layout_query=*/"TND",
-      /*layout_key=*/"PA_BSND",
-      params.sparse_count,
-      /*sparse_mode=*/3,
-      /*pre_tokens=*/std::numeric_limits<int64_t>::max(),
-      /*next_tokens=*/std::numeric_limits<int64_t>::max(),
-      params.cmp_ratio,
-      /*device=*/"npu");
-#else
-  NOT_IMPLEMENTED();
-#endif
-}
-
-torch::Tensor sparse_attn_sharedkv_metadata(
-    SparseAttnSharedkvMetadataParams& params) {
-#if defined(USE_NPU)
-  const int64_t kv_sequence_count = params.seqused_kv.size(/*dim=*/0);
-  return npu::sparse_attn_sharedkv_metadata(
-      params.num_heads_q,
-      params.num_heads_kv,
-      params.head_dim,
-      params.cu_seqlens_q,
-      params.cu_seqlens_ori_kv,
-      params.cu_seqlens_cmp_kv,
-      params.seqused_q,
-      kv_sequence_count > 0 ? std::optional{params.seqused_kv} : std::nullopt,
-      std::max<int64_t>(kv_sequence_count, /*b=*/1),
-      params.max_seqlen_q,
-      params.max_seqlen_kv,
-      params.ori_topk,
-      params.cmp_topk,
-      params.cmp_ratio,
-      /*ori_mask_mode=*/4,
-      /*cmp_mask_mode=*/3,
-      /*ori_win_left=*/std::max<int64_t>(params.sliding_window_, /*b=*/1) - 1,
-      /*ori_win_right=*/0,
-      params.layout_q,
-      params.layout_kv,
-      params.has_ori_kv,
-      params.has_cmp_kv);
 #else
   NOT_IMPLEMENTED();
 #endif
@@ -2111,18 +1748,6 @@ mega_gdn_mtp_decode(MegaGdnMtpDecodeParams& params) {
                                       params.num_accepted_tokens,
                                       params.norm_weight,
                                       params.fla_ssm_state_layout);
-#else
-  NOT_IMPLEMENTED();
-#endif
-}
-
-void npu_inplace_partial_rotary_mul(NpuInplacePartialRotaryMulParams& params) {
-#if defined(USE_NPU)
-  npu::npu_inplace_partial_rotary_mul(params.x,
-                                      params.r1,
-                                      params.r2,
-                                      params.rotary_mode,
-                                      at::IntArrayRef(params.partial_slice));
 #else
   NOT_IMPLEMENTED();
 #endif

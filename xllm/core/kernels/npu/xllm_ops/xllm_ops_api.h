@@ -33,15 +33,12 @@ limitations under the License.
 #include <vector>
 
 namespace xllm::kernel::npu {
-inline constexpr int64_t kDsaMetadataBufferElements = 1024;
 
 namespace op_infer {
 constexpr int32_t N = 32;
 // npu tensor max size
 constexpr int32_t SIZE = 8;
 constexpr int32_t INT4_NUMS_IN_INT32_SPACE = 8;
-constexpr int32_t NPU_NSA_COMPRESS_INPUT_DIM_SECOND = 1;
-constexpr int32_t NPU_NSA_COMPRESS_INPUT_DIM_THIRD = 2;
 constexpr int32_t DIM_0 = 0;
 constexpr int32_t DIM_1 = 1;
 constexpr int32_t DIM_2 = 2;
@@ -140,32 +137,6 @@ std::tuple<at::Tensor, at::Tensor> dequant_swiglu_quant(
     double glu_alpha,
     double glu_bias);
 
-at::Tensor hc_post(const at::Tensor& x,
-                   const at::Tensor& residual,
-                   const at::Tensor& post,
-                   const at::Tensor& comb);
-
-std::tuple<at::Tensor, at::Tensor> quant_lightning_indexer(
-    const at::Tensor& query,
-    const at::Tensor& key,
-    const at::Tensor& weights,
-    const at::Tensor& query_dequant_scale,
-    const at::Tensor& key_dequant_scale,
-    int64_t query_quant_mode,
-    int64_t key_quant_mode,
-    const c10::optional<at::Tensor>& actual_seq_lengths_query,
-    const c10::optional<at::Tensor>& actual_seq_lengths_key,
-    const c10::optional<at::Tensor>& block_table,
-    const c10::optional<at::Tensor>& metadata,
-    c10::string_view layout_query,
-    c10::string_view layout_key,
-    int64_t sparse_count,
-    int64_t sparse_mode,
-    int64_t pre_tokens,
-    int64_t next_tokens,
-    int64_t cmp_ratio,
-    bool return_value);
-
 torch::Tensor lightning_indexer(
     const torch::Tensor& query,
     const torch::Tensor& key,
@@ -197,7 +168,6 @@ torch::Tensor lightning_indexer_out(
     bool return_value,
     torch::Tensor& sparse_indices_out,
     torch::Tensor& sparse_values_out);
-at::Tensor hc_pre_inv_rms(const at::Tensor& x, double epsilon);
 
 std::tuple<torch::Tensor, torch::Tensor, torch::Tensor> gamma_add_rms_norm(
     const torch::Tensor& x1,
@@ -205,41 +175,6 @@ std::tuple<torch::Tensor, torch::Tensor, torch::Tensor> gamma_add_rms_norm(
     const torch::Tensor& gamma,
     double epsilon,
     bool add_gamma_offset);
-
-std::tuple<at::Tensor, at::Tensor, at::Tensor> hc_pre_sinkhorn(
-    const at::Tensor& mixes,
-    const at::Tensor& rsqrt,
-    const at::Tensor& hc_scale,
-    const at::Tensor& hc_base,
-    const at::Tensor& x,
-    int64_t hc_mult,
-    int64_t hc_sinkhorn_iters,
-    double hc_eps);
-
-std::tuple<at::Tensor, at::Tensor, at::Tensor> hc_pre(
-    const at::Tensor& x,
-    const at::Tensor& hc_fn,
-    const at::Tensor& hc_scale,
-    const at::Tensor& hc_base,
-    int64_t hc_mult,
-    int64_t hc_sinkhorn_iters,
-    double norm_eps,
-    double hc_eps);
-
-std::tuple<at::Tensor, at::Tensor, at::Tensor> moe_gating_top_k_hash(
-    const at::Tensor& x,
-    int64_t k,
-    const c10::optional<at::Tensor>& bias,
-    const c10::optional<at::Tensor>& input_ids,
-    const c10::optional<at::Tensor>& tid2eid,
-    int64_t k_group,
-    int64_t group_count,
-    double routed_scaling_factor,
-    double eps,
-    int64_t group_select_mode,
-    int64_t renorm,
-    int64_t norm_type,
-    bool out_flag);
 
 bool supports_sparse_flash_mla_swa();
 
@@ -261,31 +196,6 @@ torch::Tensor sparse_flash_mla_swa(const torch::Tensor& q,
                                    const torch::Tensor& ori_topk_length,
                                    const std::optional<torch::Tensor>& sinks,
                                    const torch::Tensor& metadata);
-
-std::tuple<at::Tensor, at::Tensor> sparse_attn_sharedkv(
-    const at::Tensor& q,
-    const c10::optional<at::Tensor>& ori_kv,
-    const c10::optional<at::Tensor>& cmp_kv,
-    const c10::optional<at::Tensor>& ori_sparse_indices,
-    const c10::optional<at::Tensor>& cmp_sparse_indices,
-    const c10::optional<at::Tensor>& ori_block_table,
-    const c10::optional<at::Tensor>& cmp_block_table,
-    const c10::optional<at::Tensor>& cu_seqlens_q,
-    const c10::optional<at::Tensor>& cu_seqlens_ori_kv,
-    const c10::optional<at::Tensor>& cu_seqlens_cmp_kv,
-    const c10::optional<at::Tensor>& seqused_q,
-    const c10::optional<at::Tensor>& seqused_kv,
-    const c10::optional<at::Tensor>& sinks,
-    const c10::optional<at::Tensor>& metadata,
-    double softmax_scale,
-    int64_t cmp_ratio,
-    int64_t ori_mask_mode,
-    int64_t cmp_mask_mode,
-    int64_t ori_win_left,
-    int64_t ori_win_right,
-    c10::string_view layout_q,
-    c10::string_view layout_kv,
-    bool return_softmax_lse);
 
 std::tuple<torch::Tensor, torch::Tensor, torch::Tensor>
 sparse_flash_attention_lse(
@@ -413,72 +323,6 @@ mla_preprocess_v2(const torch::Tensor& input,
                   bool q_down_out_flag);
 
 bool has_mla_preprocess_v2();
-
-std::tuple<at::Tensor, at::Tensor, at::Tensor, at::Tensor, at::Tensor>
-compressor(const at::Tensor& x,
-           const at::Tensor& wkv,
-           const at::Tensor& wgate,
-           at::Tensor& kv_state,
-           at::Tensor& score_state,
-           const at::Tensor& ape,
-           const at::Tensor& norm_weight,
-           const at::Tensor& rope_sin,
-           const at::Tensor& rope_cos,
-           const c10::optional<at::Tensor>& kv_block_table,
-           const c10::optional<at::Tensor>& score_block_table,
-           const c10::optional<at::Tensor>& cu_seqlens,
-           const c10::optional<at::Tensor>& seqused,
-           const c10::optional<at::Tensor>& start_pos,
-           int64_t rope_head_dim,
-           int64_t cmp_ratio,
-           int64_t coff,
-           double norm_eps,
-           int64_t rotary_mode,
-           bool enable_grad);
-
-at::Tensor quant_lightning_indexer_metadata(
-    int64_t num_heads_q,
-    int64_t num_heads_k,
-    int64_t head_dim,
-    int64_t query_quant_mode,
-    int64_t key_quant_mode,
-    const c10::optional<at::Tensor>& actual_seq_lengths_query,
-    const c10::optional<at::Tensor>& actual_seq_lengths_key,
-    int64_t batch_size,
-    int64_t max_seqlen_q,
-    int64_t max_seqlen_k,
-    const c10::string_view layout_query,
-    c10::string_view layout_key,
-    int64_t sparse_count,
-    int64_t sparse_mode,
-    int64_t pre_tokens,
-    int64_t next_tokens,
-    int64_t cmp_ratio,
-    const c10::string_view device);
-
-at::Tensor sparse_attn_sharedkv_metadata(
-    int64_t num_heads_q,
-    int64_t num_heads_kv,
-    int64_t head_dim,
-    const c10::optional<at::Tensor>& cu_seqlens_q,
-    const c10::optional<at::Tensor>& cu_seqlens_ori_kv,
-    const c10::optional<at::Tensor>& cu_seqlens_cmp_kv,
-    const c10::optional<at::Tensor>& seqused_q,
-    const c10::optional<at::Tensor>& seqused_kv,
-    int64_t batch_size,
-    int64_t max_seqlen_q,
-    int64_t max_seqlen_kv,
-    int64_t ori_topk,
-    int64_t cmp_topk,
-    int64_t cmp_ratio,
-    int64_t ori_mask_mode,
-    int64_t cmp_mask_mode,
-    int64_t ori_win_left,
-    int64_t ori_win_right,
-    c10::string_view layout_q,
-    c10::string_view layout_kv,
-    bool has_ori_kv,
-    bool has_cmp_kv);
 
 void npu_inplace_partial_rotary_mul(torch::Tensor& x,
                                     const torch::Tensor& r1,

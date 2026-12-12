@@ -12,13 +12,7 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-"""Unit tests for the Python DSA metadata builder.
-
-Validates the faithful port of ``DSAMetadataBuilder`` (core/layers/common/
-dsa_metadata_builder.cpp) against the cache-spec and slot-expansion rules the
-C++ implementation enforces. These tests are pure Python: they do not load the
-compiled NPU operators, so they run anywhere.
-"""
+"""Test cache descriptors and slot expansion without loading NPU operators."""
 
 from __future__ import annotations
 

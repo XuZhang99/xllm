@@ -146,10 +146,8 @@ class CausalLM : public torch::nn::Module, public Model {
 
   virtual void update_expert_weight(int32_t layer_id) = 0;
 
-  // Returns whether the last prepare_expert_weight() call for the given layer
-  // succeeded. Default is true so models that do not fail-report keep the old
-  // behavior; DSV4 (npu_torch) overrides this to expose real prepare status
-  // so EplbExecutor does not report a failed preparation as complete.
+  // EplbExecutor checks this before marking the layer ready. Models that
+  // report preparation failures override the default.
   virtual bool last_prepare_expert_weight_ok(int32_t /*layer_id*/) const {
     return true;
   }

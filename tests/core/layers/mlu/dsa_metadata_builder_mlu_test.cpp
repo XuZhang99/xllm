@@ -339,7 +339,6 @@ TEST(DSAMetadataBuilderMluTest, BuildsC128AttentionMetadata) {
   EXPECT_EQ(tensor_vec(dsa.c128_attn_metadata.block_table_for_attn),
             std::vector<int64_t>({7}));
   EXPECT_EQ(dsa.c128_attn_metadata.max_context_len, 1);
-  EXPECT_FALSE(dsa.c128_metadata.defined());
 }
 
 TEST(DSAMetadataBuilderMluTest, BuildsDecodeCompressedSlotMapping) {

@@ -33,7 +33,6 @@ limitations under the License.
 #include "core/framework/model/aux_hidden_capture.h"
 #include "core/framework/model/model_args.h"
 #include "core/framework/model/model_output.h"
-#include "core/framework/model_context/model_context.h"
 #include "core/framework/model_loader/model_loader.h"
 #include "core/framework/request/sequence.h"
 #include "core/framework/request/stopping_checker.h"
@@ -53,9 +52,6 @@ limitations under the License.
 #include "core/runtime/speculative_worker_impl.h"
 #include "core/util/scope_guard.h"
 #include "core/util/tensor_helper.h"
-#include "models/llm/deepseek_v4.h"
-#include "models/llm/dspark_weight_source.h"
-#include "models/model_registry.h"
 #include "tests/npu_test_environment.h"
 
 // Global test environment for ACL graph executor tests
@@ -87,39 +83,6 @@ class AclGraphExecutorTestEnvironment : public ::testing::Environment {
     ::testing::AddGlobalTestEnvironment(new AclGraphExecutorTestEnvironment);
 
 namespace xllm {
-
-TEST(DeepseekV4MetadataInputTest, KeepsOnlyDraftRegisteredBlockTables) {
-  ModelParams target_input_params;
-  target_input_params.multi_block_tables = {
-      torch::tensor({{10}}, torch::kInt32),
-      torch::tensor({{20}}, torch::kInt32),
-      torch::tensor({{30}}, torch::kInt32)};
-
-  ModelParams draft_input_params = target_input_params.clone();
-  deepseek_v4_clamp_multi_block_tables(draft_input_params,
-                                       /*registered_group_count=*/1);
-
-  ASSERT_EQ(target_input_params.multi_block_tables.size(), 3);
-  ASSERT_EQ(draft_input_params.multi_block_tables.size(), 1);
-  EXPECT_TRUE(torch::equal(draft_input_params.multi_block_tables.front(),
-                           target_input_params.multi_block_tables.front()));
-}
-
-TEST(DeepseekV4MetadataInputTest, PreservesMatchingTargetBlockTables) {
-  ModelParams input_params_owner;
-  ModelParams& input_params = input_params_owner;
-  input_params.multi_block_tables = {torch::tensor({{10}}, torch::kInt32),
-                                     torch::tensor({{20}}, torch::kInt32),
-                                     torch::tensor({{30}}, torch::kInt32)};
-
-  deepseek_v4_clamp_multi_block_tables(input_params,
-                                       /*registered_group_count=*/3);
-
-  ASSERT_EQ(input_params.multi_block_tables.size(), 3);
-  EXPECT_EQ(input_params.multi_block_tables[0].item<int32_t>(), 10);
-  EXPECT_EQ(input_params.multi_block_tables[1].item<int32_t>(), 20);
-  EXPECT_EQ(input_params.multi_block_tables[2].item<int32_t>(), 30);
-}
 
 TEST(Qwen35FiaRoutingTest, UsesExactModelTypeWhitelist) {
   const std::vector<std::string> supported_model_types = {
@@ -499,67 +462,6 @@ TEST_F(AclGraphExecutorTest, PreservesAuxHiddenStatesAcrossGraphReplay) {
       << "ACL graph aux-hidden test unexpectedly fell back to eager";
 }
 
-TEST(DeepseekV4ModelTest, ReturnsPreHcHiddenStatesForMtp) {
-  ModelArgs model_args;
-  model_args.model_type("deepseek_v4");
-  model_args.dtype("float32");
-  model_args.vocab_size(8);
-  model_args.hidden_size(2);
-  model_args.n_layers(0);
-  model_args.n_heads(1);
-  model_args.hc_mult(2);
-  model_args.hc_eps(0.1f);
-  model_args.rms_norm_eps(1e-5f);
-  model_args.sliding_window(/*value=*/128);
-  model_args.max_position_embeddings(0);
-  model_args.index_head_dim(0);
-  model_args.qk_rope_head_dim(0);
-  model_args.o_lora_rank(0);
-
-  const torch::Device device("npu:0");
-  const torch::TensorOptions tensor_options =
-      torch::dtype(torch::kFloat32).device(device);
-  layer::test::MockProcessGroup process_group(
-      device, /*rank=*/0, /*world_size=*/1);
-  ParallelArgs parallel_args(
-      /*rank=*/0, /*world_size=*/1, &process_group);
-  parallel_args.tp_group_ = &process_group;
-  const ModelContext context(parallel_args,
-                             model_args,
-                             QuantArgs(),
-                             tensor_options,
-                             /*num_speculative_tokens=*/1);
-  const CausalLMFactory factory = ModelRegistry::get_causallm_factory(
-      /*name=*/"deepseek_v4", /*implementation=*/"native");
-  ASSERT_TRUE(static_cast<bool>(factory));
-  std::unique_ptr<CausalLM> model = factory(context);
-  ASSERT_NE(model, nullptr);
-
-  const torch::Tensor pre_hc_hidden =
-      torch::tensor({1.0f, 2.0f, 3.0f, 4.0f}, tensor_options).view({1, 2, 2});
-  const torch::Tensor tokens =
-      torch::zeros({1}, torch::dtype(torch::kInt).device(device));
-  const torch::Tensor positions =
-      torch::zeros({1}, torch::dtype(torch::kInt).device(device));
-  ModelParams input_params_owner;
-  ModelParams& input_params = input_params_owner;
-  input_params.meta.num_sequences = 1;
-  input_params.embedding.input_embedding = pre_hc_hidden;
-  input_params.attn_metadata = std::make_shared<layer::AttentionMetadata>();
-  std::vector<KVCache> kv_caches;
-
-  const ModelOutput output =
-      model->forward(tokens, positions, kv_caches, input_params);
-
-  ASSERT_TRUE(output.aux_hidden_states.defined());
-  EXPECT_TRUE(torch::equal(output.aux_hidden_states,
-                           pre_hc_hidden.flatten(/*start_dim=*/1)));
-  ASSERT_TRUE(output.hidden_states.defined());
-  EXPECT_EQ(output.hidden_states.sizes(), torch::IntArrayRef({1, 2}));
-  EXPECT_EQ(output.aux_hidden_states.sizes(), torch::IntArrayRef({1, 4}));
-}
-
-// Test graph creation and execution with different batch sizes
 TEST_F(AclGraphExecutorTest, DifferentBatchSizes) {
   const std::vector<uint32_t> batch_sizes = {1, 2, 4};
   const bool double_buffer = options_.enable_graph_double_buffer();
@@ -884,7 +786,7 @@ TEST_F(AclGraphExecutorTest, BatchInputCarriesLinearStateIds) {
 
 TEST(AclGraphPersistentParamTest, PaddingUsesInstanceOptionsForLmHead) {
   ModelArgs args;
-  args.model_type("deepseek_v4")
+  args.model_type("qwen3")
       .dtype("float32")
       .hidden_size(4)
       .max_position_embeddings(16)
@@ -939,7 +841,7 @@ TEST(AclGraphPersistentParamTest, PaddingUsesInstanceOptionsForLmHead) {
 
 TEST(AclGraphPersistentParamTest, SpecVerifyMetadataUsesTokenCapacity) {
   ModelArgs args;
-  args.model_type("deepseek_v4");
+  args.model_type("qwen3");
   args.dtype("float32");
   args.hidden_size(8);
   args.max_position_embeddings(32);
@@ -1082,7 +984,7 @@ INSTANTIATE_TEST_SUITE_P(VerifyWidths,
 
 TEST(AclGraphPersistentParamTest, AuxHiddenStatesUseGraphTokenCapacity) {
   ModelArgs args;
-  args.model_type("deepseek_v4");
+  args.model_type("qwen3");
   args.dtype("float32");
   args.hidden_size(8);
   args.max_position_embeddings(32);
@@ -1153,29 +1055,12 @@ TEST(DSparkWorkerInputTest, ScalesPaddedAndRawDpTokenCountsTogether) {
             (std::vector<int32_t>{5, 0, 15}));
 }
 
-TEST(DSparkWorkerWeightsTest, DedicatedVocabularyOverridesFallbackInAnyOrder) {
-  using Source = dspark_detail::VocabularyWeightSource;
-  dspark_detail::VocabularyWeightSelector fallback_first;
-  EXPECT_TRUE(fallback_first.should_load(Source::TARGET_FALLBACK));
-  fallback_first.mark_loaded(Source::TARGET_FALLBACK);
-  EXPECT_TRUE(fallback_first.should_load(Source::DEDICATED));
-  fallback_first.mark_loaded(Source::DEDICATED);
-  EXPECT_FALSE(fallback_first.should_load(Source::DEDICATED));
-  EXPECT_FALSE(fallback_first.should_load(Source::TARGET_FALLBACK));
-
-  dspark_detail::VocabularyWeightSelector dedicated_first;
-  EXPECT_TRUE(dedicated_first.should_load(Source::DEDICATED));
-  dedicated_first.mark_loaded(Source::DEDICATED);
-  EXPECT_FALSE(dedicated_first.should_load(Source::TARGET_FALLBACK));
-  EXPECT_FALSE(dedicated_first.should_load(Source::DEDICATED));
-}
-
 TEST(AclGraphPersistentParamTest, SpecVerifyGraphUpdateSupportsRuntimeBatch) {
   constexpr int32_t kSpecWidth = 4;
   constexpr int32_t kBatchSize = 2;
   constexpr int32_t kNumTokens = kBatchSize * kSpecWidth;
   ModelArgs args;
-  args.model_type("deepseek_v4");
+  args.model_type("qwen3");
   args.dtype("float32");
   args.hidden_size(8);
   args.max_position_embeddings(32);
@@ -1266,7 +1151,7 @@ TEST(AclGraphPersistentParamTest, SpecVerifyGraphUpdateSupportsRuntimeBatch) {
 
 TEST(AclGraphPersistentParamTest, DecodeUpdatesEplbMaskWithoutSpecAttention) {
   ModelArgs args;
-  args.model_type("deepseek_v4")
+  args.model_type("qwen3")
       .dtype("float32")
       .hidden_size(4)
       .max_position_embeddings(16)
@@ -1324,7 +1209,7 @@ TEST(AclGraphPersistentParamTest, DecodeUpdatesEplbMaskWithoutSpecAttention) {
 
 TEST(AclGraphPersistentParamTest, DecodePadsEachDpRankEplbMaskIndependently) {
   ModelArgs args;
-  args.model_type("deepseek_v4")
+  args.model_type("qwen3")
       .dtype("float32")
       .hidden_size(4)
       .max_position_embeddings(16)

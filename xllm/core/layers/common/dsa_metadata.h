@@ -44,21 +44,13 @@ struct DSAGroupInfo {
 
 namespace layer {
 
-namespace v4_cp {
-// Forward-declared so this header stays independent of the npu_torch layer.
-struct DeepseekV4CpContext;
-}  // namespace v4_cp
-
 struct DSACompressedAttentionMetadata {
   torch::Tensor context_lens;
   torch::Tensor block_table_for_attn;
   int64_t max_context_len = 0;
 };
 
-// DSAMetadata contains DeepSeek V4 sparse attention specific metadata,
-// aligned with Python DSAMetadata(AttentionMetadata) class.
-// It is built once at the beginning of model forward pass and reused by
-// all layers. Use DSAMetadataBuilder to build instances from ModelParams.
+// MLU sparse attention metadata shared by all layers in a forward pass.
 struct DSAMetadata {
   // ===== Fields from Python AttentionMetadata base class =====
   // seq_lens: kv sequence lengths (context_length)
@@ -75,40 +67,11 @@ struct DSAMetadata {
   // ===== DSA-specific fields =====
   // layer_id: current layer (Python per-layer, C++ shared across layers)
   int32_t layer_id = 0;
-  // True when the metadata is consumed by ACL graph forward. Debug paths must
-  // not perform host/device copies in this mode.
-  bool is_acl_graph = false;
-
-  // Prefill context-parallel plan for DeepSeek-V4, non-owning. Set by the model
-  // for the duration of the layer loop and cleared afterwards; null means CP is
-  // off and every path runs on full tokens.
-  const v4_cp::DeepseekV4CpContext* v4_cp_context = nullptr;
-
-  // NPU-only DSA metadata fields.
-  // RoPE caches selected for the current layer's q/kv/output RoPE.
-  torch::Tensor cos;
-  torch::Tensor sin;
-  // Global-position RoPE for the KV path under CP. `cos`/`sin` above are
-  // localized to this rank's query rows, but KV/compressor/index-cache writes
-  // cover all tokens and need the global table. Undefined when CP is off, in
-  // which case consumers fall back to `cos`/`sin`.
-  torch::Tensor kv_cos;
-  torch::Tensor kv_sin;
-  // RoPE caches for compressor/indexer paths, indexed by compressed positions.
-  torch::Tensor c4_cos;
-  torch::Tensor c4_sin;
-  torch::Tensor c128_cos;
-  torch::Tensor c128_sin;
-  torch::Tensor start_pos;
-
   // Multi-manager block tables and slot mappings
   // Indexed as [layer_id][cache_idx] after expansion by build_forward_context.
   // Same-group caches share the same underlying tensor (no copy).
   std::vector<std::vector<torch::Tensor>> block_tables;
   std::vector<std::vector<torch::Tensor>> slot_mappings;
-
-  int64_t max_query_len = 0;
-  int64_t max_seq_len = 0;
 
   // Sequence length metadata
   // actual_seq_lengths_kv: (batch_size,) — per-seq kv context length
@@ -131,22 +94,8 @@ struct DSAMetadata {
   // c128_pad_positions: positions for C128 compressed RoPE
   torch::Tensor c128_pad_positions;
 
-  // Precomputed sparse/indexer metadata tensors (Python forward aligned).
-  // Built once per model forward before layer iteration.
-  torch::Tensor c1_metadata;
-  torch::Tensor c4_metadata;
-  torch::Tensor c128_metadata;
-  torch::Tensor qli_metadata;
-  torch::Tensor ori_sparse_indices_;
-  torch::Tensor ori_topk_length_;
-
   // hadamard: Hadamard transform matrix
   torch::Tensor hadamard;
-
-  // Owns the device storage for non-graph DSA metadata tensors packed into a
-  // single host-to-device transfer. Individual metadata tensors may be views
-  // into this buffer.
-  torch::Tensor packed_metadata_buffer;
 
   // Host-side batch metadata for MLU small operators.
   // query_start_offsets: [0, cumsum(seq_lens_q)].

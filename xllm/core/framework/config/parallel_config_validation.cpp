@@ -141,8 +141,7 @@ std::optional<std::string> validate_context_parallel_config(
         ModelConfig::get_instance().model_impl());
     if (engine_type == EngineType::SSM &&
         SpeculativeConfig::requires_aux_hidden_capture(
-            options.speculative_algorithm()) &&
-        (is_python || !is_deepseek_v4_family(model_type))) {
+            options.speculative_algorithm())) {
       return "Current model-side CP does not support aux-hidden-capture "
              "speculative algorithms (Eagle3/DFlash/DSpark); run speculative "
              "decoding on a cp_size=1 Decode instance.";
@@ -164,67 +163,60 @@ std::optional<std::string> validate_context_parallel_config(
              "divisor of cp_size";
     }
 
-    if (is_python) {
-      if (!is_npu_python_cp_model_type(model_type)) {
-        return "Python model-side CP does not support model_type=" +
-               model_type +
-               "; supported models are qwen3, glm_moe_dsa, deepseek_v4, "
-               "glm5_next, glm5_next_text and glm5_3_flash.";
+    if (!is_python) {
+      return "NPU model-side CP requires --model_impl=python";
+    }
+    if (!is_npu_python_cp_model_type(model_type)) {
+      return "Python model-side CP does not support model_type=" + model_type +
+             "; supported models are qwen3, glm_moe_dsa, deepseek_v4, "
+             "glm5_next, glm5_next_text and glm5_3_flash.";
+    }
+    if (options.enable_torch_compile()) {
+      return "Python model-side CP requires enable_torch_compile=false";
+    }
+    const bool is_glm5_next = is_glm5_next_target_model_type(model_type);
+    if (dp_size != 1 && !is_glm5_next) {
+      return "Python CP requires dp_size == 1";
+    }
+    if (model_type == "deepseek_v4" && kv_split != 1) {
+      return "Python DeepSeek-V4 CP requires replicated KV caches; use "
+             "kv_split_size=1";
+    }
+    if (is_glm5_next) {
+      if (engine_type == EngineType::SSM) {
+        return "Python GLM-5 Next CP does not support target-side "
+               "speculative "
+               "verification; run speculation on a cp_size=1 Decode instance";
       }
-      if (options.enable_torch_compile()) {
-        return "Python model-side CP requires enable_torch_compile=false";
+      if (options.ep_size() < 1 || global_world_size % options.ep_size() != 0) {
+        return "Python GLM-5 Next CP requires ep_size to be a positive "
+               "divisor of world_size";
       }
-      const bool is_glm5_next = is_glm5_next_target_model_type(model_type);
-      if (dp_size != 1 && !is_glm5_next) {
-        return "Python CP requires dp_size == 1";
+      // EPLv1 may use any positive divisor. EPLv2 owns one expert shard per
+      // rank, so PCP still requires ep_size == world_size.
+      if (options.expert_parallel_degree().value_or(
+              EPLBConfig::get_instance().expert_parallel_degree()) == 2 &&
+          options.ep_size() != global_world_size) {
+        return "Python GLM-5 Next EPLv2 with PCP requires ep_size equal to "
+               "world_size";
       }
-      if (model_type == "deepseek_v4" && kv_split != 1) {
-        return "Python DeepSeek-V4 CP requires replicated KV caches; use "
-               "kv_split_size=1";
+      if (kv_split != 1) {
+        return "Python GLM-5 Next CP initially requires kv_split_size == 1";
       }
-      if (is_glm5_next) {
-        if (engine_type == EngineType::SSM) {
-          return "Python GLM-5 Next CP does not support target-side "
-                 "speculative "
-                 "verification; run speculation on a cp_size=1 Decode instance";
-        }
-        if (options.ep_size() < 1 ||
-            global_world_size % options.ep_size() != 0) {
-          return "Python GLM-5 Next CP requires ep_size to be a positive "
-                 "divisor of world_size";
-        }
-        // EPLv1 may use any positive divisor. EPLv2 owns one expert shard per
-        // rank, so PCP still requires ep_size == world_size.
-        if (options.expert_parallel_degree().value_or(
-                EPLBConfig::get_instance().expert_parallel_degree()) == 2 &&
-            options.ep_size() != global_world_size) {
-          return "Python GLM-5 Next EPLv2 with PCP requires ep_size equal to "
-                 "world_size";
-        }
-        if (kv_split != 1) {
-          return "Python GLM-5 Next CP initially requires kv_split_size == 1";
-        }
-        if (options.enable_chunked_prefill()) {
-          return "Python GLM-5 Next CP initially requires "
-                 "enable_chunked_prefill=false";
-        }
-        if (options.enable_prefix_cache()) {
-          return "Python GLM-5 Next CP initially requires "
-                 "enable_prefix_cache=false";
-        }
-        if (options.enable_schedule_overlap()) {
-          return "Python GLM-5 Next CP initially requires "
-                 "enable_schedule_overlap=false";
-        }
-        if (options.enable_disagg_pd()) {
-          return "Python GLM-5 Next CP does not support disaggregated PD";
-        }
+      if (options.enable_chunked_prefill()) {
+        return "Python GLM-5 Next CP initially requires "
+               "enable_chunked_prefill=false";
       }
-    } else {
-      const auto resolved_name = canonical_model_registration_name(model_type);
-      if (!is_npu_model_cp_capable(resolved_name)) {
-        return "NPU model-side CP does not support model_type=" + model_type +
-               " (resolved=" + resolved_name + ")";
+      if (options.enable_prefix_cache()) {
+        return "Python GLM-5 Next CP initially requires "
+               "enable_prefix_cache=false";
+      }
+      if (options.enable_schedule_overlap()) {
+        return "Python GLM-5 Next CP initially requires "
+               "enable_schedule_overlap=false";
+      }
+      if (options.enable_disagg_pd()) {
+        return "Python GLM-5 Next CP does not support disaggregated PD";
       }
     }
     return std::nullopt;

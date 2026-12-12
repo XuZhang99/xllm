@@ -288,12 +288,6 @@ bool resolve_model_registration_name(const std::string& model_type,
 #endif
 }
 
-bool is_npu_model_cp_capable(const std::string& resolved_name) {
-  static const std::unordered_set<std::string> kCpCapableModels = {
-      "deepseek_v4", "deepseek_v4_mtp"};
-  return kCpCapableModels.contains(resolved_name);
-}
-
 bool is_npu_model_dcp_capable(const std::string& resolved_name) {
   return ModelRegistry::supports_dcp(resolved_name);
 }
