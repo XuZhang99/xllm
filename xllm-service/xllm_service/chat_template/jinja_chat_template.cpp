@@ -639,6 +639,26 @@ std::optional<std::string> JinjaChatTemplate::apply(
     const ChatMessages& messages,
     const std::vector<xllm_service::JsonTool>& json_tools,
     const nlohmann::ordered_json& chat_template_kwargs) const {
+  if (rust_renderer_) {
+    xllm::MiniJinjaInputs inputs;
+    inputs.project(messages, json_tools, [&](const Message::MMContent& part) {
+      if (part.type == "thinking") {
+        inputs.string("thinking", part.thinking);
+        if (!part.signature.empty()) {
+          inputs.string("signature", part.signature);
+        }
+      } else if (part.type == "redacted_thinking") {
+        inputs.string("data", part.data);
+      } else if (part.type == "tool_use") {
+        inputs.string("id", part.id);
+        inputs.string("name", part.name);
+        inputs.json("input", part.input);
+      } else {
+        inputs.string(part.type, "mm place holder");
+      }
+    });
+    return rust_renderer_->render(std::move(inputs), chat_template_kwargs);
+  }
   // convert the messages to json object
   nlohmann::ordered_json messages_json = nlohmann::json::array();
   for (const auto& message : messages) {
@@ -656,10 +676,7 @@ std::optional<std::string> JinjaChatTemplate::apply(
       for (const auto& tool_call : *message.tool_calls) {
         nlohmann::ordered_json arguments_json =
             nlohmann::ordered_json::object();
-        if (rust_renderer_) {
-          // Let Rust decode the original string so argument order is preserved.
-          arguments_json = tool_call.function.arguments;
-        } else if (!tool_call.function.arguments.empty()) {
+        if (!tool_call.function.arguments.empty()) {
           // minja requires an object for .items(), even for malformed history.
           try {
             auto parsed = nlohmann::json::parse(tool_call.function.arguments);
@@ -708,10 +725,6 @@ std::optional<std::string> JinjaChatTemplate::apply(
     tool_json["function"] = function_json;
     tools_json.push_back(tool_json);
   }
-  if (rust_renderer_) {
-    return rust_renderer_->render(
-        std::move(messages_json), std::move(tools_json), chat_template_kwargs);
-  }
   // apply the template
   auto prompt = apply(messages_json, tools_json, chat_template_kwargs);
   if (!prompt.has_value() || has_all_thinking(prompt.value(), messages_json)) {
@@ -752,7 +765,14 @@ std::optional<std::string> JinjaChatTemplate::apply(
   }
 
   if (rust_renderer_) {
-    return rust_renderer_->render(messages, tools, chat_template_kwargs);
+    if (!messages.is_array()) {
+      LOG(ERROR) << "messages must be an array";
+      return std::nullopt;
+    }
+    xllm::MiniJinjaInputs inputs;
+    inputs.json_messages(messages);
+    inputs.json("tools", tools);
+    return rust_renderer_->render(std::move(inputs), chat_template_kwargs);
   }
 
   minja::chat_template_inputs input;

@@ -40,12 +40,11 @@ nlohmann::ordered_json get_mm_content(const MMContentVec& vec) {
     item_json["type"] = item.type;
     if (item.type == "text") {
       item_json["text"] = item.text;
-    } else if (auto it = kTypeToModality.find(item.type);
-               it != kTypeToModality.end()) {
-      const std::string& modality = it->second;
-      item_json[modality] = "mm place holder";
-      item_json[item.type] = "mm place holder";
     } else {
+      const std::string_view modality = template_modality(item.type);
+      if (!modality.empty()) {
+        item_json[modality] = "mm place holder";
+      }
       item_json[item.type] = "mm place holder";
     }
 
@@ -56,6 +55,12 @@ nlohmann::ordered_json get_mm_content(const MMContentVec& vec) {
 }
 
 }  // namespace
+
+std::string_view template_modality(const std::string& type) {
+  const auto it = kTypeToModality.find(type);
+  return it == kTypeToModality.end() ? std::string_view{}
+                                     : std::string_view(it->second);
+}
 
 TemplateInputs make_template_inputs(const ChatMessages& messages,
                                     const std::vector<JsonTool>& json_tools) {

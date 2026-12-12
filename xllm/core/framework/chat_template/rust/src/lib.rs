@@ -14,6 +14,9 @@ limitations under the License.
 ==============================================================================*/
 
 mod generation;
+mod input;
+
+use input::RustChatField;
 
 use chrono::Local;
 use minijinja::value::{Kwargs, ViaDeserialize};
@@ -101,34 +104,6 @@ fn compile(source: &str) -> Result<Environment<'static>, Error> {
     Ok(env)
 }
 
-fn render(env: &Environment, input: &[u8]) -> Result<String, Error> {
-    let mut context: Json = serde_json::from_slice(input).map_err(invalid)?;
-    // OpenAI transports function arguments as strings. HF templates iterate
-    // the object, in particular GLM-5.3 calls arguments.items().
-    let messages = context
-        .get_mut("messages")
-        .and_then(Json::as_array_mut)
-        .ok_or_else(|| invalid("messages must be an array"))?;
-    for message in messages {
-        if let Some(calls) = message.get_mut("tool_calls").and_then(Json::as_array_mut) {
-            for call in calls {
-                let args = &mut call["function"]["arguments"];
-                if let Some(text) = args.as_str() {
-                    *args = if text.is_empty() {
-                        Json::Object(Default::default())
-                    } else {
-                        serde_json::from_str(text).map_err(invalid)?
-                    };
-                    if !args.is_object() {
-                        return Err(invalid("tool arguments must be a JSON object"));
-                    }
-                }
-            }
-        }
-    }
-    env.get_template("chat")?.render(context)
-}
-
 #[repr(C)]
 pub struct RustChatBuffer {
     data: *mut u8,
@@ -166,13 +141,14 @@ pub unsafe extern "C" fn rust_chat_compile(
 #[no_mangle]
 pub unsafe extern "C" fn rust_chat_render(
     renderer: &Environment<'static>,
-    json: *const u8,
+    fields: *const RustChatField,
     len: usize,
     result: &mut RustChatBuffer,
 ) -> bool {
     // Only the compiled environment is shared. All callback state is request-local.
     let rendered = catch_unwind(AssertUnwindSafe(|| {
-        render(renderer, slice::from_raw_parts(json, len))
+        let context = input::context(slice::from_raw_parts(fields, len))?;
+        renderer.get_template("chat")?.render(context)
     }));
     let (success, text) = match rendered {
         Ok(Ok(text)) => (true, text),

@@ -16,9 +16,46 @@ limitations under the License.
 #pragma once
 
 #include <cstddef>
+#include <cstdint>
 
 extern "C" {
 struct RustChatRenderer;
+
+struct RustChatString {
+  const char* data;
+  size_t len;
+};
+
+// Matches RustChatValue in rust/src/input.rs. A container is followed by all
+// its descendants in field order. Indices stay valid as the vector grows.
+enum class RustChatKind : uint32_t {
+  Null,
+  Bool,
+  Signed,
+  Unsigned,
+  Float,
+  String,
+  Arguments,
+  Array,
+  Object,
+};
+
+struct RustChatValue {
+  RustChatKind kind;
+  union {
+    bool boolean;
+    int64_t signed_number;
+    uint64_t unsigned_number;
+    double number;
+    RustChatString text;
+    size_t descendants;
+  };
+};
+
+struct RustChatField {
+  RustChatString key;  // Empty for array elements.
+  RustChatValue value;
+};
 
 struct RustChatBuffer {
   const char* data;
@@ -31,7 +68,7 @@ RustChatRenderer* rust_chat_compile(const char* source,
                                     size_t len,
                                     RustChatBuffer* error);
 bool rust_chat_render(const RustChatRenderer* renderer,
-                      const char* json,
+                      const RustChatField* fields,
                       size_t len,
                       RustChatBuffer* result);
 void rust_chat_buffer_free(RustChatBuffer buffer);

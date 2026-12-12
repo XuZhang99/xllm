@@ -37,10 +37,15 @@ std::optional<std::string> RustChatTemplate::apply(
     const ChatMessages& messages,
     const std::vector<JsonTool>& tools,
     const nlohmann::ordered_json& chat_template_kwargs) const {
-  auto inputs = make_template_inputs(messages, tools);
-  return renderer_.render(std::move(inputs.messages),
-                          std::move(inputs.tools),
-                          chat_template_kwargs);
+  MiniJinjaInputs inputs;
+  inputs.project(messages, tools, [&](const MMContent& part) {
+    const std::string_view modality = template_modality(part.type);
+    if (!modality.empty()) {
+      inputs.string(modality, "mm place holder");
+    }
+    inputs.string(part.type, "mm place holder");
+  });
+  return renderer_.render(std::move(inputs), chat_template_kwargs);
 }
 
 }  // namespace xllm

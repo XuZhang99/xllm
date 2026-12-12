@@ -168,6 +168,38 @@ TEST(RustChatTemplate, EmptyToolsAndThinkingFlagsUseRequestDefaults) {
             "0:");
 }
 
+TEST(RustChatTemplate,
+     StructuredFieldsKeepOrderAndTypesAcrossNestedContainers) {
+  TokenizerArgs args;
+  args.bos_token("B");
+  args.chat_template(
+      "{{ bos_token }}{{ messages[0].content }}{{ tools | length }}"
+      "{{ options | tojson }}{{ messages[1].tool_calls | tojson }}"
+      "{% if messages[0].tool_calls is undefined %}missing{% endif %}");
+  const RustChatTemplate renderer(args);
+  ChatMessages messages = {{"user", "ok"}, {"assistant", ""}};
+  messages[1].tool_calls.emplace();
+  const auto kwargs = nlohmann::ordered_json::parse(
+      R"({"messages":[],"tools":[{}],"bos_token":"ignored","options":{)"
+      R"("z":[null,true,false,-5,1.25,18446744073709551615,[],{}],)"
+      R"("tool_calls":[{"function":{"arguments":"literal"}}],"a":"好"}})");
+  EXPECT_EQ(
+      renderer.apply(messages, {}, kwargs),
+      R"(Bok0{"z": [null, true, false, -5, 1.25, 18446744073709551615, [], {}], )"
+      R"("tool_calls": [{"function": {"arguments": "literal"}}], "a": "好"}[]missing)");
+}
+
+TEST(RustChatTemplate, InvalidUtf8InBorrowedFieldsFailsOnlyThisRequest) {
+  TokenizerArgs args;
+  args.chat_template("{{ messages[0].content }}{{ suffix }}");
+  const RustChatTemplate renderer(args);
+  const std::string invalid(1, static_cast<char>(0xff));
+  const ChatMessages valid = {{"user", "test"}};
+  EXPECT_FALSE(renderer.apply({{"user", invalid}}).has_value());
+  EXPECT_FALSE(renderer.apply(valid, {}, {{"suffix", invalid}}).has_value());
+  EXPECT_EQ(renderer.apply(valid, {}, {{"suffix", "!"}}), "test!");
+}
+
 TEST(RustChatTemplate, RequestFailuresDoNotChangeCompiledTemplate) {
   TokenizerArgs args;
   args.chat_template(

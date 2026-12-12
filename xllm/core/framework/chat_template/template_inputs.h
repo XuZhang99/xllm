@@ -16,6 +16,8 @@ limitations under the License.
 #pragma once
 
 #include <nlohmann/json.hpp>
+#include <string>
+#include <string_view>
 #include <vector>
 
 #include "core/common/message.h"
@@ -34,6 +36,8 @@ struct TemplateInputs {
   nlohmann::ordered_json tools;
   MessageFeatures features;
 };
+
+std::string_view template_modality(const std::string& type);
 
 TemplateInputs make_template_inputs(const ChatMessages& messages,
                                     const std::vector<JsonTool>& json_tools);

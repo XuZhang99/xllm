@@ -46,35 +46,108 @@ MiniJinjaRenderer::MiniJinjaRenderer(const std::string& source,
                    << take_buffer(error);
 }
 
+void MiniJinjaInputs::string(std::string_view key, std::string_view text) {
+  fields_.push_back({view(key), {RustChatKind::String, {.text = view(text)}}});
+}
+
+void MiniJinjaInputs::boolean(std::string_view key, bool value) {
+  fields_.push_back({view(key), {RustChatKind::Bool, {.boolean = value}}});
+}
+
+void MiniJinjaInputs::arguments(std::string_view text) {
+  fields_.push_back(
+      {view("arguments"), {RustChatKind::Arguments, {.text = view(text)}}});
+}
+
+void MiniJinjaInputs::json_messages(const nlohmann::ordered_json& messages) {
+  // The service also exposes an already projected JSON input. Interpret
+  // arguments only at the OpenAI tool call path, never in arbitrary schemas.
+  static constexpr std::string_view kArgumentPath[] = {
+      "tool_calls", "function", "arguments"};
+  add_json("messages", messages, kArgumentPath);
+}
+
+// Schemas and template kwargs are already dynamic values. Walk them in place
+// to retain key order, integer widths, and the distinction between null and
+// absent.
+void MiniJinjaInputs::add_json(
+    std::string_view key,
+    const nlohmann::ordered_json& value,
+    std::span<const std::string_view> argument_path) {
+  using Type = nlohmann::ordered_json::value_t;
+  switch (value.type()) {
+    case Type::object:
+      object(key, [&] {
+        for (const auto& [name, member] : value.items()) {
+          if (argument_path.empty() || argument_path.front() != name) {
+            json(name, member);
+          } else if (argument_path.size() == 1 && member.is_string()) {
+            arguments(member.get_ref<const std::string&>());
+          } else {
+            add_json(name, member, argument_path.subspan(1));
+          }
+        }
+      });
+      break;
+    case Type::array:
+      array(key, [&] {
+        for (const auto& item : value) {
+          add_json("", item, argument_path);
+        }
+      });
+      break;
+    case Type::string:
+      string(key, value.get_ref<const std::string&>());
+      break;
+    case Type::boolean:
+      boolean(key, value.get<bool>());
+      break;
+    case Type::number_integer:
+      fields_.push_back(
+          {view(key),
+           {RustChatKind::Signed, {.signed_number = value.get<int64_t>()}}});
+      break;
+    case Type::number_unsigned:
+      fields_.push_back({view(key),
+                         {RustChatKind::Unsigned,
+                          {.unsigned_number = value.get<uint64_t>()}}});
+      break;
+    case Type::number_float:
+      fields_.push_back(
+          {view(key), {RustChatKind::Float, {.number = value.get<double>()}}});
+      break;
+    default:
+      fields_.push_back({view(key), {RustChatKind::Null, {}}});
+      break;
+  }
+}
+
 std::optional<std::string> MiniJinjaRenderer::render(
-    nlohmann::ordered_json messages,
-    nlohmann::ordered_json tools,
+    MiniJinjaInputs inputs,
     const nlohmann::ordered_json& kwargs) const {
   if (!kwargs.is_null() && !kwargs.is_object()) {
     LOG(ERROR) << "chat_template_kwargs must be a JSON object";
     return std::nullopt;
   }
 
-  nlohmann::ordered_json context = nlohmann::ordered_json::object();
-  if (!kwargs.is_null()) {
-    context = kwargs;
+  for (const auto& [key, value] : kwargs.items()) {
+    if (key != "messages" && key != "tools" && key != "bos_token" &&
+        key != "eos_token" && key != "pad_token") {
+      inputs.json(key, value);
+    }
   }
-  context["messages"] = std::move(messages);
-  context["tools"] = std::move(tools);
-  context.emplace("add_generation_prompt", true);
-  context["bos_token"] = bos_token_;
-  context["eos_token"] = eos_token_;
-  context["pad_token"] = pad_token_;
+  if (!kwargs.contains("add_generation_prompt")) {
+    inputs.boolean("add_generation_prompt", true);
+  }
+  inputs.string("bos_token", bos_token_);
+  inputs.string("eos_token", eos_token_);
+  inputs.string("pad_token", pad_token_);
 
-  std::string input;
-  try {
-    input = context.dump();
-  } catch (const nlohmann::json::type_error& e) {
-    LOG(ERROR) << "Invalid UTF-8 in chat template input: " << e.what();
-    return std::nullopt;
-  }
   RustChatBuffer output{};
-  if (!rust_chat_render(renderer_.get(), input.data(), input.size(), &output)) {
+  if (!rust_chat_render(renderer_.get(),
+                        inputs.fields_.data(),
+                        inputs.fields_.size(),
+                        &output)) {
     LOG(ERROR) << "Failed to render MiniJinja chat template: "
                << take_buffer(output);
     return std::nullopt;
