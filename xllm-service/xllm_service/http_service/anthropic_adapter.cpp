@@ -27,7 +27,7 @@ limitations under the License.
 #include <unordered_set>
 #include <utility>
 
-#include "api_service/anthropic_json.h"
+#include "api_service/anthropic_json_codec.h"
 #include "api_service/anthropic_stream_utils.h"
 #include "api_service/chat_json_parser.h"
 #include "chat_template/message_projection.h"
@@ -39,6 +39,20 @@ namespace xllm_service {
 namespace {
 
 constexpr float kDefaultTemperature = 1.0f;
+
+bool serialize_anthropic_message(const google::protobuf::Message& message,
+                                 std::string* json,
+                                 std::string* error) {
+  json2pb::Pb2JsonOptions options;
+  options.bytes_to_base64 = false;
+  options.jsonify_empty_array = true;
+  std::string raw;
+  if (!json2pb::ProtoMessageToJson(message, &raw, options, error)) {
+    return false;
+  }
+  return xllm::api_service::normalize_anthropic_json(
+      message.GetDescriptor()->full_name(), raw, json, error);
+}
 
 thread_local xllm::ShortUUID short_uuid;
 
@@ -607,11 +621,7 @@ AnthropicAdaptResult fill_anthropic_resp(
 bool anthropic_json(const xllm::proto::AnthropicMessagesResponse& response,
                     std::string* json,
                     std::string* error) {
-  json2pb::Pb2JsonOptions options;
-  options.bytes_to_base64 = false;
-  options.jsonify_empty_array = true;
-  return xllm::api_service::proto_to_anthropic_json(
-      response, options, json, error);
+  return serialize_anthropic_message(response, json, error);
 }
 
 bool anthropic_json(const xllm::proto::AnthropicMessagesResponse& response,
@@ -646,13 +656,8 @@ bool anthropic_json(const xllm::proto::AnthropicMessagesResponse& response,
 bool anthropic_event_sse(const xllm::proto::AnthropicStreamEvent& event,
                          std::string* sse,
                          std::string* error) {
-  json2pb::Pb2JsonOptions options;
-  options.bytes_to_base64 = false;
-  options.jsonify_empty_array = true;
-
   std::string json;
-  if (!xllm::api_service::proto_to_anthropic_json(
-          event, options, &json, error)) {
+  if (!serialize_anthropic_message(event, &json, error)) {
     return false;
   }
   if (!normalize_stream_event_json(event, &json, error)) {
