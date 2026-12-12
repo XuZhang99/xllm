@@ -38,7 +38,6 @@ cc_library(
   NAME
     layers
   HDRS
-    oxygen_vision_layer.h
     $<$<BOOL:${USE_NPU}>:deepseek_v4_decoder_layer.h>
     qwen2_decoder_layer.h
     qwen2_vision_layer.h
@@ -51,7 +50,6 @@ cc_library(
     $<$<BOOL:${USE_DCU}>:minimax_m2_decoder_layer.h>
     $<$<BOOL:${USE_DCU}>:minimax_m2_tensor_parallel_rms_norm.h>
   SRCS
-    oxygen_vision_layer.cpp
     $<$<BOOL:${USE_NPU}>:deepseek_v4_decoder_layer.cpp>
     qwen2_vision_layer.cpp
     qwen2_decoder_layer.cpp

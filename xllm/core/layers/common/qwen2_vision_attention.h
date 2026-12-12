@@ -29,20 +29,20 @@ limitations under the License.
 namespace xllm {
 namespace layer {
 
-class Qwen2VisionAttentionImpl : public torch::nn::Module {
+class Qwen2VisionAttentionImpl final : public torch::nn::Module {
  public:
   Qwen2VisionAttentionImpl() = default;
-  Qwen2VisionAttentionImpl(const ModelContext& context, bool has_bias = true);
+  explicit Qwen2VisionAttentionImpl(const ModelContext& context);
 
-  virtual torch::Tensor forward(torch::Tensor& hidden_states,
-                                torch::Tensor& m_cos_pos,
-                                torch::Tensor& m_sin_pos,
-                                torch::Tensor& cu_seq_len,
-                                std::vector<int32_t>& cu_seq_len_vec);
+  torch::Tensor forward(torch::Tensor& hidden_states,
+                        torch::Tensor& m_cos_pos,
+                        torch::Tensor& m_sin_pos,
+                        torch::Tensor& cu_seq_len,
+                        std::vector<int32_t>& cu_seq_len_vec);
 
   void load_state_dict(const StateDict& state_dict);
 
- protected:
+ private:
   std::vector<torch::Tensor> split_qkv(const torch::Tensor& qkv);
   static int32_t get_max_sequence_length(
       const std::vector<int32_t>& cu_seq_len_vec);

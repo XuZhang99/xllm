@@ -394,7 +394,6 @@ class VisionArgs final {
   PROPERTY(bool, mm_output_scores) = false;
   PROPERTY(int64_t, mm_patch_size) = 0;
   PROPERTY(int64_t, mm_projection_dim) = 0;
-  PROPERTY(int64_t, mm_projector_hidden_size) = 0;
   PROPERTY(int64_t, mm_spatial_merge_size) = 0;
   PROPERTY(int64_t, mm_spatial_patch_size) = 0;
   PROPERTY(bool, mm_remove_invalid_values) = false;
@@ -872,7 +871,6 @@ struct ModelArgs {
   FORWARD_PROPERTY(bool, mm_output_scores, vision_args);
   FORWARD_PROPERTY(int64_t, mm_patch_size, vision_args);
   FORWARD_PROPERTY(int64_t, mm_projection_dim, vision_args);
-  FORWARD_PROPERTY(int64_t, mm_projector_hidden_size, vision_args);
   FORWARD_PROPERTY(int64_t, mm_spatial_merge_size, vision_args);
   FORWARD_PROPERTY(int64_t, mm_spatial_patch_size, vision_args);
   FORWARD_PROPERTY(bool, mm_remove_invalid_values, vision_args);

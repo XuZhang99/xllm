@@ -59,11 +59,9 @@ limitations under the License.
 #include "llm/mlu/glm5_next_mtp.h"                // IWYU pragma: keep
 #include "llm/mlu/qwen3_5_mtp.h"                  // IWYU pragma: keep
 #include "llm/mtp_model_base.h"                   // IWYU pragma: keep
-#include "llm/oxygen.h"                           // IWYU pragma: keep
 #include "llm/qwen2.h"                            // IWYU pragma: keep
 #include "llm/qwen3.h"                            // IWYU pragma: keep
 #include "llm/qwen3_moe.h"                        // IWYU pragma: keep
-#include "vlm/oxygen_vlm.h"                       // IWYU pragma: keep
 #include "vlm/qwen2_5_vl.h"                       // IWYU pragma: keep
 #include "vlm/qwen2_vl.h"                         // IWYU pragma: keep
 #include "vlm/qwen3_5.h"                          // IWYU pragma: keep
