@@ -55,15 +55,11 @@ cc_library (
   SRCS
     message_projection.cpp
     mm_content_text.cpp
-  INCLUDES
-    ${XLLM_ROOT}
-    ${XLLM_ROOT}/xllm
-    ${XLLM_ROOT}/xllm/core
   DEPS
     :chat_template
     glog::glog
     nlohmann_json::nlohmann_json
-    proto_xllm
+    XLLM::protocol
 )
 
 # Torch is header-only here: xllm::Message pulls in <torch/torch.h>, but the native
@@ -91,7 +87,7 @@ cc_library (
     absl::strings
     glog::glog
     nlohmann_json::nlohmann_json
-    proto_xllm
+    XLLM::protocol
 )
 target_compile_features(chat_template_factory PRIVATE cxx_std_20)
 

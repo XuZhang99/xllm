@@ -19,7 +19,7 @@ limitations under the License.
 #include <utility>
 
 #include "api_service/serving_mode.h"
-#include "core/common/types.h"
+#include "core/common/status.h"
 
 namespace xllm {
 

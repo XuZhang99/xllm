@@ -20,7 +20,7 @@ limitations under the License.
 #include <utility>
 #include <vector>
 
-#include "core/common/types.h"
+#include "core/common/status.h"
 
 namespace xllm_service {
 namespace {
