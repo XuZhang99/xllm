@@ -115,7 +115,7 @@ find_package(gRPC CONFIG REQUIRED)
 find_package(GTest CONFIG REQUIRED)
 find_package(nlohmann_json CONFIG REQUIRED)
 find_package(ZeroMQ CONFIG REQUIRED)
-find_package(XLLMCommon CONFIG REQUIRED COMPONENTS Base)
+find_package(XLLMCommon CONFIG REQUIRED COMPONENTS Base Protocol ApiCodec)
 add_compile_definitions(_GLIBCXX_USE_CXX11_ABI=${XLLMCommon_CXX11_ABI})
 
 if (USE_CXX11_ABI)
@@ -167,4 +167,6 @@ link_directories(${BRPC_OUTPUT_DIR}/lib)
 # add subdirectories
 add_subdirectory(third_party EXCLUDE_FROM_ALL)
 add_subdirectory(xllm_service)
+# The RPC test target also uses the original local target name.
+add_library(proto_xllm ALIAS XLLM::protocol)
 add_subdirectory(tests)

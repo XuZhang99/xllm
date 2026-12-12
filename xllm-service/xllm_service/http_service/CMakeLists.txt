@@ -22,7 +22,7 @@ cc_library(
     usage_proto_adapter.cpp
   DEPS
     :common
-    proto_xllm
+    XLLM::protocol
 )
 
 cc_library(
@@ -32,22 +32,15 @@ cc_library(
     anthropic_adapter.h
   SRCS
     anthropic_adapter.cpp
-    ${XLLM_ROOT}/xllm/api_service/chat_json_parser.cpp
-    ${XLLM_ROOT}/xllm/api_service/json_fast_path.cpp
-    ${XLLM_ROOT}/xllm/api_service/json_scan.cpp
-    ${XLLM_ROOT}/xllm/api_service/anthropic_stream_utils.cpp
-  INCLUDES
-    ${XLLM_ROOT}
-    ${XLLM_ROOT}/xllm
-    ${XLLM_ROOT}/xllm/core
   DEPS
+    XLLM::api_codec
     :chat_template
     :message_projection
     :usage_proto_adapter
     :common
     glog::glog
     nlohmann_json::nlohmann_json
-    proto_xllm
+    XLLM::protocol
 )
 target_link_libraries(anthropic_adapter PUBLIC brpc-static leveldb::leveldb ZLIB::ZLIB protobuf::libprotobuf OpenSSL::SSL OpenSSL::Crypto)
 
@@ -58,17 +51,14 @@ cc_library(
     anthropic_stream_encoder.h
   SRCS
     anthropic_stream_encoder.cpp
-  INCLUDES
-    ${XLLM_ROOT}
-    ${XLLM_ROOT}/xllm
-    ${XLLM_ROOT}/xllm/core
   DEPS
+    XLLM::api_codec
     :anthropic_adapter
     :common
     :usage_proto_adapter
     glog::glog
     nlohmann_json::nlohmann_json
-    proto_xllm
+    XLLM::protocol
 )
 target_link_libraries(anthropic_stream_encoder PUBLIC brpc-static leveldb::leveldb ZLIB::ZLIB protobuf::libprotobuf OpenSSL::SSL OpenSSL::Crypto)
 
@@ -92,7 +82,7 @@ cc_library(
     glog::glog
     nlohmann_json::nlohmann_json
     proto::proto_http_service
-    proto_xllm
+    XLLM::protocol
 )
 target_link_libraries(xllm_http_service PRIVATE brpc-static leveldb::leveldb ZLIB::ZLIB protobuf::libprotobuf OpenSSL::SSL OpenSSL::Crypto)
 

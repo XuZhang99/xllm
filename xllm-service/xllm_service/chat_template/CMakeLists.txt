@@ -37,15 +37,11 @@ cc_library (
   SRCS
     message_projection.cpp
     mm_content_text.cpp
-  INCLUDES
-    ${XLLM_ROOT}
-    ${XLLM_ROOT}/xllm
-    ${XLLM_ROOT}/xllm/core
   DEPS
     :chat_template
     glog::glog
     nlohmann_json::nlohmann_json
-    proto_xllm
+    XLLM::protocol
 )
 target_link_libraries(message_projection PUBLIC brpc-static leveldb::leveldb ZLIB::ZLIB protobuf::libprotobuf OpenSSL::SSL OpenSSL::Crypto)
 
@@ -81,7 +77,7 @@ cc_library (
     :message_projection
     glog::glog
     nlohmann_json::nlohmann_json
-    proto_xllm
+    XLLM::protocol
 )
 target_compile_features(deepseek_v4_cpp_chat_template PRIVATE cxx_std_20)
 target_link_libraries(deepseek_v4_cpp_chat_template PUBLIC brpc-static leveldb::leveldb ZLIB::ZLIB protobuf::libprotobuf OpenSSL::SSL OpenSSL::Crypto)

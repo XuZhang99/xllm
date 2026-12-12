@@ -17,6 +17,6 @@ cc_library(
     absl::strings
     glog::glog
     proto::proto_rpc_service
-    proto_xllm
+    XLLM::protocol
 )
 target_link_libraries(managers PRIVATE brpc-static)

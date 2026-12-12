@@ -5,6 +5,7 @@ set(xllm_src "${xllm_root}/xllm")
 if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
   project(XLLMCommon LANGUAGES CXX)
   option(USE_CXX11_ABI "Use the C++11 libstdc++ ABI" ON)
+  find_package(Protobuf CONFIG REQUIRED)
   find_package(absl CONFIG REQUIRED)
   find_package(glog CONFIG REQUIRED)
   find_package(nlohmann_json CONFIG REQUIRED)
@@ -59,6 +60,27 @@ target_link_libraries(xllm_base PUBLIC
   absl::random_random absl::strings absl::synchronization absl::time
   glog::glog nlohmann_json::nlohmann_json)
 xllm_common_component(xllm_base base Base)
+
+add_subdirectory("${xllm_src}/proto" "${CMAKE_BINARY_DIR}/xllm/proto")
+
+add_library(xllm_api_codec STATIC
+  ${xllm_src}/api_service/openai_generation_json.cpp
+  ${xllm_src}/api_service/chat_json_parser.cpp
+  ${xllm_src}/api_service/json_fast_path.cpp
+  ${xllm_src}/api_service/json_scan.cpp
+  ${xllm_src}/api_service/anthropic_stream_utils.cpp)
+target_sources(xllm_api_codec PUBLIC FILE_SET HEADERS BASE_DIRS "${xllm_src}" FILES
+  ${xllm_src}/core/common/engine_type.h
+  ${xllm_src}/api_service/openai_generation_json.h
+  ${xllm_src}/api_service/chat_json_parser.h
+  ${xllm_src}/api_service/json_fast_path.h
+  ${xllm_src}/api_service/json_scan.h
+  ${xllm_src}/api_service/anthropic_stream_utils.h
+  ${xllm_src}/api_service/serving_mode.h
+  ${xllm_src}/api_service/anthropic_json.h)
+target_link_libraries(xllm_api_codec PUBLIC
+  XLLM::protocol glog::glog nlohmann_json::nlohmann_json)
+xllm_common_component(xllm_api_codec api_codec ApiCodec)
 
 configure_package_config_file(XLLMCommonConfig.cmake.in
   "${CMAKE_CURRENT_BINARY_DIR}/XLLMCommonConfig.cmake"

@@ -9,17 +9,16 @@ cc_library(
   HDRS
     chat_response_builder.h
     completion_response_builder.h
-    openai_generation_json.h
     openai_json.h
     stream_output_parser.h
     response_usage.h
     tool_call_response.h
   SRCS
-    openai_generation_json.cpp
     openai_json.cpp
     stream_output_parser.cpp
     tool_call_response.cpp
   DEPS
+    XLLM::api_codec
     :common
     :function_call
     :reasoning
@@ -44,17 +43,13 @@ cc_library(
     control_service_impl.h
     call.h
     request_id.h
-    chat_json_parser.h
     chat_request_decoder.h
     chat_struct_spans.h
     completion_json_parser.h
-    json_fast_path.h
-    json_scan.h
     completion_service_impl.h
     chat_service_impl.h
     anthropic_request_utils.h
     anthropic_service_impl.h
-    anthropic_stream_utils.h
     sample_service_impl.h
     embedding_service_impl.h
     audio_generation_service_impl.h
@@ -65,7 +60,6 @@ cc_library(
     non_stream_call.h
     multipart_form_data.h
     service_impl_factory.h
-    serving_mode.h
     stream_call.h
     models_service_impl.h
     mm_service_utils.h
@@ -75,12 +69,9 @@ cc_library(
     openai_request.cpp
     api_service.cpp
     control_service_impl.cpp
-    chat_json_parser.cpp
     chat_request_decoder.cpp
     chat_struct_spans.cpp
     completion_json_parser.cpp
-    json_fast_path.cpp
-    json_scan.cpp
     service_impl_factory.cpp
     call.cpp
     request_id.cpp
@@ -88,7 +79,6 @@ cc_library(
     chat_service_impl.cpp
     anthropic_request_utils.cpp
     anthropic_service_impl.cpp
-    anthropic_stream_utils.cpp
     sample_service_impl.cpp
     embedding_service_impl.cpp
     audio_generation_service_impl.cpp
@@ -101,6 +91,7 @@ cc_library(
     qwen3_rerank_service_impl.cpp
     embedding_output_builder.cpp
   DEPS
+    XLLM::api_codec
     :api_response
     :common
     :config
