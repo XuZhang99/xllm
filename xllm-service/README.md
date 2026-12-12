@@ -80,7 +80,7 @@ cmake --install build --component service --prefix "$PWD/dist"
 
 The `service` component installs all three binaries under `dist/bin`. Tests are optional. Omit `-DBUILD_TESTING=ON` and the CTest step for a runtime build. CMake rejects a mismatched `-DUSE_CXX11_ABI` or `-DXLLM_SERVICE_EXPECTED_REVISION`.
 
-To package a release, set `-DXLLM_SERVICE_EXPECTED_REVISION=<full-commit>` and `-DXLLM_SERVICE_WHEEL=/absolute/path/to/engine.whl` during configuration, then run `cmake --build build --target service_release`. The target checks the SDK against the wheel and packages the wheel, service binaries, build information and checksums in one tar archive. See [Paired release and rollback](docs/paired_release.md).
+To package a release, set `-DXLLM_SERVICE_EXPECTED_REVISION=<full-commit>` and `-DXLLM_SERVICE_WHEEL=/absolute/path/to/engine.whl` during configuration, then run `cmake --build build --target service_release`. The target checks the SDK against the wheel and packages the wheel, service binaries, build information and checksums in one tar archive. See the [build and rollback instructions](docs/paired_release.md) and the [Ascend 910B validation results](docs/migration_validation.md).
 
 For an offline build, preinstall the manifest dependencies and pass the following options to the same configure command. Each source directory must contain the corresponding pinned revision.
 

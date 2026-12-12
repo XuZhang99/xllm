@@ -72,7 +72,7 @@ cmake --install build --component service --prefix "$PWD/dist"
 
 `service` 安装组件将三个程序放入 `dist/bin`。仅构建服务时可省去 `-DBUILD_TESTING=ON` 和 CTest 命令。若指定的 `-DUSE_CXX11_ABI` 或 `-DXLLM_SERVICE_EXPECTED_REVISION` 与 SDK 不匹配，配置会失败。
 
-配套发布时，在配置命令中加入 `-DXLLM_SERVICE_EXPECTED_REVISION=<完整提交号>` 和 `-DXLLM_SERVICE_WHEEL=/绝对路径/引擎.whl`，然后执行 `cmake --build build --target service_release`。此目标核对 SDK 和 wheel，将 wheel、三个服务程序、构建信息和校验文件打入同一个 tar 包。具体步骤见[配套发布与回退](docs/paired_release.md)。
+配套发布时，在配置命令中加入 `-DXLLM_SERVICE_EXPECTED_REVISION=<完整提交号>` 和 `-DXLLM_SERVICE_WHEEL=/绝对路径/引擎.whl`，然后执行 `cmake --build build --target service_release`。此目标核对 SDK 和 wheel，将 wheel、三个服务程序、构建信息和校验文件打入同一个 tar 包。详见[配套发布与回退](docs/paired_release.md)和 [Ascend 910B 验证报告](docs/migration_validation.md)。
 
 离线构建时，先安装清单依赖，再将以下参数追加到上述配置命令。四个源码目录应分别对应固定的提交。
 
