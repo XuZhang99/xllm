@@ -2,6 +2,8 @@
 
 A release pairs the engine wheel, its C++ SDK and the three service executables. Use one clean source commit for all of them. Record the model, tokenizer, templates, routing mode, engine flags and etcd namespace alongside the deployment. Keep credentials outside the bundle.
 
+The [migration validation report](migration_validation.md) lists tested artifact digests, behavior on each route, measurements and the results of the rollback exercise.
+
 ## Build the wheel and SDK
 
 The example uses Linux, an Ascend engine build environment and an active Python virtual environment. Initialize the repository submodules and prepare the [engine dependencies](../../README.md) first. From the repository root, use a clean checkout with an empty `dist` directory.
