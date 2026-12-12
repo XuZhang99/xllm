@@ -19,6 +19,8 @@ typedef struct {
 
 TokenizerHandle tokenizers_new_from_path(const char* path);
 
+int32_t tokenizers_has_byte_level_decoder(TokenizerHandle handle);
+
 void tokenizers_encode(TokenizerHandle handle,
                        const char* data,
                        size_t len,

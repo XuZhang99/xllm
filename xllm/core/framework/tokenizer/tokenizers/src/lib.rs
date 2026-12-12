@@ -5,6 +5,7 @@ use std::{collections::HashMap, str::FromStr};
 use std::fs;
 use std::ffi::{c_char, CStr};
 use std::io;
+use tokenizers::decoders::DecoderWrapper;
 use tokenizers::tokenizer::Tokenizer;
 
 pub struct TokenizerWrapper {
@@ -97,6 +98,24 @@ extern "C" fn tokenizers_new_from_path(path: *const c_char) -> *mut TokenizerWra
             panic!("Failed to read tokenizer file.");
         }
     }
+}
+
+fn contains_byte_level_decoder(decoder: &DecoderWrapper) -> bool {
+    match decoder {
+        DecoderWrapper::ByteLevel(_) => true,
+        DecoderWrapper::Sequence(sequence) => sequence
+            .get_decoders()
+            .iter()
+            .any(contains_byte_level_decoder),
+        _ => false,
+    }
+}
+
+#[no_mangle]
+extern "C" fn tokenizers_has_byte_level_decoder(handle: *const TokenizerWrapper) -> i32 {
+    // SAFETY: The owner queries the fresh handle before lending it to a caller.
+    let decoder = unsafe { &*handle }.tokenizer.get_decoder();
+    i32::from(decoder.is_some_and(contains_byte_level_decoder))
 }
 
 #[no_mangle]
