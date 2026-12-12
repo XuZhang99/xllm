@@ -74,6 +74,8 @@ ctest --test-dir build/service --output-on-failure
 cmake --install build/service --component service --prefix "$PWD/dist"
 ```
 
+配置时传入 `-DXLLM_SERVICE_EXPECTED_REVISION=<完整提交哈希>` 和 `-DXLLM_SERVICE_WHEEL=/absolute/path/to/engine.whl`，然后运行 `cmake --build build/service --target service_release`。该目标会核对引擎 wheel 和 SDK，并将 wheel、三个服务入口、运行库、构建信息和校验和打包。参见[配对发布和回退](docs/paired_release.md)。
+
 安装后使用 `xllm-service` 启动网关。部署和配置请参阅 [xLLM Service 中文指南](https://docs.xllm-ai.com/zh/xllm_service/getting_started/)。
 
 ---

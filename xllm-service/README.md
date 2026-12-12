@@ -82,6 +82,8 @@ ctest --test-dir build/service --output-on-failure
 cmake --install build/service --component service --prefix "$PWD/dist"
 ```
 
+For a paired release, configure with `-DXLLM_SERVICE_EXPECTED_REVISION=<full-commit>` and `-DXLLM_SERVICE_WHEEL=/absolute/path/to/engine.whl`, then run `cmake --build build/service --target service_release`. This verifies the SDK against the engine wheel and packages the wheel, three servers, runtime libraries, build metadata and checksums. See [Paired release and rollback](docs/paired_release.md).
+
 Run `xllm-service` to start the installed gateway. For deployment and configuration, see the [xLLM Service guide](https://docs.xllm-ai.com/en/xllm_service/getting_started/).
 
 ---

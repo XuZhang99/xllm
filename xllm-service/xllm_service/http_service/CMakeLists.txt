@@ -67,7 +67,7 @@ cc_library(
     service.h
     request_tracer.h
   SRCS
-    service.cpp 
+    service.cpp
     request_tracer.cpp
   DEPS
     :anthropic_adapter

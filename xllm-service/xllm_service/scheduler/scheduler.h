@@ -23,13 +23,13 @@ limitations under the License.
 #include "common/options.h"
 #include "common/threadpool.h"
 #include "common/xllm/output.h"
+#include "core/framework/tokenizer/tokenizer_args.h"
 #include "etcd_client/etcd_client.h"
 #include "kv_indexer/kv_directory.h"
 #include "loadbalance_policy/loadbalance_policy.h"
 #include "managers/instance_mgr.h"
 #include "request/request.h"
 #include "response_handler.h"
-#include "tokenizer/tokenizer_args.h"
 #include "tokenizer/tokenizer_pool.h"
 
 namespace xllm_service {
@@ -119,7 +119,7 @@ class Scheduler final {
 
   bool is_master_service_ = false;
 
-  TokenizerArgs tokenizer_args_;
+  xllm::TokenizerArgs tokenizer_args_;
 
   // chat template instance
   std::unique_ptr<ChatTemplate> chat_template_;

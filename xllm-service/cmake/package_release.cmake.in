@@ -10,14 +10,16 @@ set(archive "xllm-service-@XLLMCommon_REVISION@-@XLLMCommon_ARCH@.tar")
 
 # Compare the SDK actually used for linking with the one shipped to the engine.
 file(REMOVE_RECURSE "${stage}")
-file(ARCHIVE_EXTRACT INPUT "${wheel}" DESTINATION "${stage}"
-     PATTERNS "xllm/xllm" "xllm/include/xllm/*" "xllm/lib/xllm-common/*"
-              "xllm/lib/cmake/XLLMCommon/*" "xllm/share/xllm-common/*")
-file(STRINGS "${stage}/xllm/include/xllm/core/common/native_library_build_info.h"
+set(build_header "xllm/include/xllm/core/common/native_library_build_info.h")
+file(ARCHIVE_EXTRACT INPUT "${wheel}" DESTINATION "${stage}" PATTERNS "${build_header}")
+file(STRINGS "${stage}/${build_header}"
      revision REGEX "^#define NATIVE_LIBRARY_BUILD_REVISION ")
 if(NOT revision STREQUAL "#define NATIVE_LIBRARY_BUILD_REVISION \"@XLLMCommon_REVISION@\"")
   message(FATAL_ERROR "Engine wheel and SDK revisions differ")
 endif()
+file(ARCHIVE_EXTRACT INPUT "${wheel}" DESTINATION "${stage}"
+     PATTERNS "xllm/xllm" "xllm/include/xllm/*" "xllm/lib/xllm-common/*"
+              "xllm/lib/cmake/XLLMCommon/*" "xllm/share/xllm-common/*")
 file(GLOB_RECURSE sdk_files RELATIVE "${prefix}"
      "${prefix}/include/xllm/*" "${prefix}/lib/xllm-common/*"
      "${prefix}/lib/cmake/XLLMCommon/*" "${prefix}/share/xllm-common/*")

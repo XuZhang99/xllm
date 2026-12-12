@@ -38,13 +38,15 @@ Alternatively, run `python setup.py install` from `xllm-service/` to build and i
 
 ### Build all three service entry points with CMake
 
-Use the same directory and environment. To pin the SDK revision, add `-DXLLM_SERVICE_EXPECTED_REVISION=<full-commit>` when configuring.
+Use the same directory and environment.
 
 ```bash
 cmake -S . -B build/service -DCMAKE_BUILD_TYPE=Release
 cmake --build build/service --parallel 8
 cmake --install build/service --component service --prefix "$PWD/dist"
 ```
+
+For a paired release, configure with `-DXLLM_SERVICE_EXPECTED_REVISION=<full-commit>` and `-DXLLM_SERVICE_WHEEL=/absolute/path/to/engine.whl`, then run `cmake --build build/service --target service_release`. This verifies the SDK against the engine wheel and packages the wheel, three servers, runtime libraries, build metadata and checksums.
 
 ## Run the service tests
 

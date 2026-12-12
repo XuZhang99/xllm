@@ -38,13 +38,15 @@ python -m pip install dist/xllm_service-*.whl
 
 ### 使用 CMake 构建三个服务入口
 
-在同一目录下使用相同的环境变量。若要固定 SDK 版本，配置时加上 `-DXLLM_SERVICE_EXPECTED_REVISION=<完整提交哈希>`。
+在同一目录下使用相同的环境变量。
 
 ```bash
 cmake -S . -B build/service -DCMAKE_BUILD_TYPE=Release
 cmake --build build/service --parallel 8
 cmake --install build/service --component service --prefix "$PWD/dist"
 ```
+
+配置时传入 `-DXLLM_SERVICE_EXPECTED_REVISION=<完整提交哈希>` 和 `-DXLLM_SERVICE_WHEEL=/absolute/path/to/engine.whl`，然后运行 `cmake --build build/service --target service_release`。该目标会核对引擎 wheel 和 SDK，并将 wheel、三个服务入口、运行库、构建信息和校验和打包。
 
 ## 运行 service 测试
 
