@@ -1,7 +1,9 @@
 // copied from https://github.com/mlc-ai/tokenizers-cpp/blob/v0.1.1/rust/src/lib.rs
 
+use fastokens::decoders::Decoder;
 use std::ffi::{c_char, CStr};
 use std::{fs, ptr, slice};
+use tokenizers::decoders::DecoderWrapper;
 use tokenizers::{Result, Tokenizer};
 
 // Keep in sync with FastTokenizerImpl in core/framework/tokenizer/fast_tokenizer_impl.h.
@@ -149,6 +151,32 @@ extern "C" fn tokenizers_get_impl(handle: *const TokenizerWrapper) -> i32 {
         TokenizerImpl::Hf(_) => HF,
         TokenizerImpl::Fastokens(_) => FASTOKENS,
     }
+}
+
+fn hf_has_byte_level(decoder: &DecoderWrapper) -> bool {
+    match decoder {
+        DecoderWrapper::ByteLevel(_) => true,
+        DecoderWrapper::Sequence(sequence) => sequence.get_decoders().iter().any(hf_has_byte_level),
+        _ => false,
+    }
+}
+
+fn fastokens_has_byte_level(decoder: &Decoder) -> bool {
+    match decoder {
+        Decoder::ByteLevel(_) => true,
+        Decoder::Sequence(steps) => steps.iter().any(fastokens_has_byte_level),
+        _ => false,
+    }
+}
+
+#[no_mangle]
+extern "C" fn tokenizers_has_byte_level_decoder(handle: *const TokenizerWrapper) -> i32 {
+    // The owner queries the loaded decoder before handing out the tokenizer.
+    let has_byte_level = match unsafe { &(*handle).tokenizer } {
+        TokenizerImpl::Hf(t) => t.get_decoder().is_some_and(hf_has_byte_level),
+        TokenizerImpl::Fastokens(t) => t.decoder().is_some_and(fastokens_has_byte_level),
+    };
+    i32::from(has_byte_level)
 }
 
 #[no_mangle]

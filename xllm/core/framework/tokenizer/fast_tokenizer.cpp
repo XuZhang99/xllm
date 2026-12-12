@@ -19,51 +19,15 @@ limitations under the License.
 #include <glog/logging.h>
 
 #include <cstdint>
-#include <fstream>
-#include <nlohmann/json.hpp>
+#include <memory>
 #include <optional>
+#include <string>
 #include <string_view>
+#include <vector>
 
 namespace xllm {
 
 namespace {
-
-bool contains_byte_level_decoder(const nlohmann::json& decoder) {
-  if (decoder.is_array()) {
-    for (const nlohmann::json& child : decoder) {
-      if (contains_byte_level_decoder(child)) {
-        return true;
-      }
-    }
-    return false;
-  }
-  if (!decoder.is_object()) {
-    return false;
-  }
-
-  const std::string type = decoder.value("type", "");
-  if (type == "ByteLevel") {
-    return true;
-  }
-  const auto decoders = decoder.find("decoders");
-  return decoders != decoder.end() && contains_byte_level_decoder(*decoders);
-}
-
-bool has_byte_level_decoder(const std::string& tokenizer_path) {
-  std::ifstream tokenizer_file(tokenizer_path);
-  if (!tokenizer_file.is_open()) {
-    return false;
-  }
-
-  const nlohmann::json tokenizer_json =
-      nlohmann::json::parse(tokenizer_file, nullptr, false);
-  if (tokenizer_json.is_discarded()) {
-    return false;
-  }
-  const auto decoder = tokenizer_json.find("decoder");
-  return decoder != tokenizer_json.end() &&
-         contains_byte_level_decoder(*decoder);
-}
 
 bool is_byte_level_direct_byte(uint32_t byte) {
   return (byte >= 33 && byte <= 126) || (byte >= 161 && byte <= 172) ||
@@ -157,8 +121,7 @@ std::string decode_byte_level_piece(std::string_view token) {
 
 FastTokenizer::FastTokenizer(const TokenizerArgs& tokenizer_args,
                              std::optional<FastTokenizerImpl> impl)
-    : tokenizer_args_(tokenizer_args),
-      byte_level_decoder_(has_byte_level_decoder(tokenizer_args.vocab_file())) {
+    : tokenizer_args_(tokenizer_args) {
   const char* path = tokenizer_args.vocab_file().c_str();
   handle_ = impl.has_value() ? tokenizers_new_from_path_with_impl(
                                    path,
@@ -168,6 +131,7 @@ FastTokenizer::FastTokenizer(const TokenizerArgs& tokenizer_args,
                                    path, tokenizer_args_.keep_json_settings());
   CHECK(handle_ != nullptr)
       << "Failed to load tokenizer from file: " << tokenizer_args.vocab_file();
+  byte_level_decoder_ = tokenizers_has_byte_level_decoder(handle_) != 0;
 
   // Pin the resolved implementation for batch dispatch and thread-local clones.
   impl_ = static_cast<FastTokenizerImpl>(tokenizers_get_impl(handle_));
