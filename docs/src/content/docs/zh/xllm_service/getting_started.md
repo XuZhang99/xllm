@@ -5,32 +5,35 @@ title: "编译与运行"
 
 ## 准备依赖
 
-使用 Linux 开发环境，准备 CMake 3.27 或更新版本、支持 C++20 的编译器、Rust/Cargo、安装了 PyTorch 的 Python、Git 及依赖所需的原生构建工具。Ascend 引擎环境参考[快速开始](/zh/getting_started/quick_start/)准备兼容的 xLLM/CANN 环境。etcd 服务端需从[官方发行版](https://github.com/etcd-io/etcd/releases)单独安装。
+在 Linux 下准备 CMake 3.27 或更新版本、Ninja、Git、支持 C++20 的编译器和已初始化的 vcpkg。在 service 源码目录或其独立副本中执行命令。配套的 *XLLMCommon* 安装目录应包含 `lib/cmake/XLLMCommon/XLLMCommonConfig.cmake`，并与 service 使用相同的架构、libstdc++ ABI 和依赖版本。
 
-service 通过 vcpkg 管理 Boost、gRPC、Protobuf、OpenSSL 和 ZeroMQ。CMake 会检测 PyTorch 的 C++ ABI，构建时需要保持环境一致。
+service 自带的 vcpkg 清单固定了依赖基线。CMake 按 `third_party/CMakeLists.txt` 中的提交获取 brpc、cpprestsdk、etcd-cpp-apiv3 和 xxHash。service 直接链接 SDK 中的 tokenizer 和模板库，无需安装 Rust、PyTorch 或加速器运行时。
 
-## 编译 service
+使用已安装的 xLLM wheel 时，在对应的 Python 环境执行下方命令获取安装目录。也可以单独构建 `cmake/common`，再执行 `cmake --install <sdk-build> --component native_sdk --prefix <prefix>` 安装 SDK。Ascend 引擎的运行环境见[快速开始](/zh/getting_started/quick_start/)，另需安装 [etcd 服务端](https://github.com/etcd-io/etcd/releases)。
+
+## 编译与测试 service
 
 ```bash
-git clone https://github.com/xLLM-AI/xllm.git
-cd xllm
-git submodule update --init third_party/brpc third_party/cpprestsdk third_party/etcd_cpp_apiv3 \
-    third_party/minja third_party/sentencepiece third_party/smhasher third_party/xxHash
-cd xllm-service
-cmake -S . -B build
-cmake --build build --target xllm_master_serving --parallel 8
+export VCPKG_ROOT=/path/to/vcpkg
+XLLM_PREFIX=$(python -I -c 'import importlib.util; print(next(iter(importlib.util.find_spec("xllm").submodule_search_locations)))')
+cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release \
+  -DCMAKE_PREFIX_PATH="$XLLM_PREFIX" -DBUILD_TESTING=ON
+cmake --build build --parallel 8
+ctest --test-dir build --output-on-failure
+cmake --install build --component service --prefix "$PWD/dist"
 ```
 
-复用 vcpkg 时若缺少 Boost locale/interprocess 头文件，使用与架构对应的 triplet（`arm64-linux` 或 `x64-linux`）修复相关包，再执行 CMake。不要复用不同架构或 ABI 的 vcpkg 构建产物。
+`service` 安装组件将三个程序放入 `dist/bin`。仅构建服务时可省去 `-DBUILD_TESTING=ON` 和 CTest 命令。配套发布时传入 `-DXLLM_SERVICE_EXPECTED_REVISION=<完整提交号>`。SDK 提交号不同或 `-DUSE_CXX11_ABI` 与 SDK 不匹配时，配置会失败。
 
-## 运行 service 测试
-
-在 `xllm-service/` 下使用 Ninja 配置独立的测试构建目录。`tests/all` 目标构建 service 自身的测试程序。
+离线构建时，先安装清单依赖，再将以下参数追加到上述配置命令。四个源码目录应分别对应固定的提交。
 
 ```bash
-cmake -S . -B build-tests -G Ninja -DBUILD_TESTING=ON
-cmake --build build-tests --target tests/all --parallel 8
-ctest --test-dir build-tests/tests --output-on-failure
+-DVCPKG_MANIFEST_INSTALL=OFF -DVCPKG_INSTALLED_DIR=/opt/vcpkg_installed \
+-DFETCHCONTENT_FULLY_DISCONNECTED=ON \
+-DFETCHCONTENT_SOURCE_DIR_BRPC=/opt/deps/brpc \
+-DFETCHCONTENT_SOURCE_DIR_CPPRESTSDK=/opt/deps/cpprestsdk \
+-DFETCHCONTENT_SOURCE_DIR_ETCD_CPP_APIV3=/opt/deps/etcd_cpp_apiv3 \
+-DFETCHCONTENT_SOURCE_DIR_XXHASH=/opt/deps/xxHash
 ```
 
 ## 启动 etcd
@@ -61,6 +64,8 @@ ctest --test-dir build-tests/tests --output-on-failure
 ```
 
 `tokenizer_path` 应包含与引擎模型一致的 tokenizer 配置。HTTP 接收客户端请求，RPC 与引擎交互。完整实例组注册前，HTTP 端口可能尚未监听。引擎必须能够访问 RPC 端口；PD 模式下，Decode 通过该端口返回首 token 及后续生成结果。
+
+本地检查时，`dist/bin/xllm_http_serving` 用 `--port` 立即监听 HTTP，用独立的 `--rpc_server_port` 接收引擎回调。`dist/bin/xllm_rpc_serving` 只提供 RPC，通过 `--port` 或 `--listen_addr` 设置监听地址。三个入口使用相同的 tokenizer 和 etcd 参数。
 
 ## 启动引擎
 

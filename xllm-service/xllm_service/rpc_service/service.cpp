@@ -33,7 +33,7 @@ XllmRpcServiceImpl::XllmRpcServiceImpl(const Options& options,
                                        Scheduler* scheduler)
     : options_(options), scheduler_(scheduler) {}
 
-XllmRpcServiceImpl::~XllmRpcServiceImpl() { scheduler_->exited(); }
+XllmRpcServiceImpl::~XllmRpcServiceImpl() = default;
 
 bool XllmRpcServiceImpl::heartbeat(const proto::HeartbeatRequest* req) {
   return scheduler_->handle_instance_heartbeat(req);

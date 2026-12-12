@@ -5,32 +5,35 @@ title: "Build and run"
 
 ## Prepare dependencies
 
-Build service in a Linux development environment with CMake 3.27 or later, a compiler supporting C++20, Rust/Cargo, Python with PyTorch, Git and the native build tools required by its dependencies. For Ascend engines, prepare the compatible xLLM/CANN environment using [Quick start](/en/getting_started/quick_start/). Install the etcd server separately using the [official releases](https://github.com/etcd-io/etcd/releases).
+Use Linux, CMake 3.27 or newer, Ninja, Git and a C++20 compiler. Start from the service directory or a copy of it. Supply the matching *XLLMCommon* install prefix and a bootstrapped vcpkg checkout. The prefix contains `lib/cmake/XLLMCommon/XLLMCommonConfig.cmake`. Use the same architecture, libstdc++ ABI and dependency versions as the SDK.
 
-Service uses vcpkg for dependencies including Boost, gRPC, Protobuf, OpenSSL and ZeroMQ. CMake detects PyTorch's C++ ABI; use a consistent build environment.
+The service manifest pins the package baseline. CMake fetches brpc, cpprestsdk, etcd-cpp-apiv3 and xxHash at the commits in `third_party/CMakeLists.txt`. The service consumes the installed tokenizer and template libraries. It needs no Rust compiler, PyTorch or accelerator runtime.
 
-## Build service
+When using an installed xLLM wheel, obtain the prefix from its Python environment with the command below. A standalone SDK can also be installed with `cmake --install <sdk-build> --component native_sdk --prefix <prefix>` from a build of `cmake/common`. The engine has separate runtime requirements. Follow [Quick start](/en/getting_started/quick_start/) for Ascend engines and install the [etcd server](https://github.com/etcd-io/etcd/releases) separately.
+
+## Build and test the service
 
 ```bash
-git clone https://github.com/xLLM-AI/xllm.git
-cd xllm
-git submodule update --init third_party/brpc third_party/cpprestsdk third_party/etcd_cpp_apiv3 \
-    third_party/minja third_party/sentencepiece third_party/smhasher third_party/xxHash
-cd xllm-service
-cmake -S . -B build
-cmake --build build --target xllm_master_serving --parallel 8
+export VCPKG_ROOT=/path/to/vcpkg
+XLLM_PREFIX=$(python -I -c 'import importlib.util; print(next(iter(importlib.util.find_spec("xllm").submodule_search_locations)))')
+cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release \
+  -DCMAKE_PREFIX_PATH="$XLLM_PREFIX" -DBUILD_TESTING=ON
+cmake --build build --parallel 8
+ctest --test-dir build --output-on-failure
+cmake --install build --component service --prefix "$PWD/dist"
 ```
 
-If Boost locale/interprocess headers are missing when reusing a vcpkg installation, repair those packages with the triplet matching your architecture (`arm64-linux` or `x64-linux`) and rerun CMake. Avoid copying a vcpkg build from a different architecture or ABI.
+The `service` install component places all three executables in `dist/bin`. Tests are optional. Omit `-DBUILD_TESTING=ON` and the CTest command for a runtime build. For paired releases pass `-DXLLM_SERVICE_EXPECTED_REVISION=<full-commit>`. CMake rejects a different SDK revision or an incompatible `-DUSE_CXX11_ABI` setting.
 
-## Run the service tests
-
-From `xllm-service/`, configure a Ninja build with tests enabled. The `tests/all` target builds the service's test binaries.
+For an offline build, preinstall the manifest dependencies and pass the following options to the same configure command. Each source directory must contain the corresponding pinned revision.
 
 ```bash
-cmake -S . -B build-tests -G Ninja -DBUILD_TESTING=ON
-cmake --build build-tests --target tests/all --parallel 8
-ctest --test-dir build-tests/tests --output-on-failure
+-DVCPKG_MANIFEST_INSTALL=OFF -DVCPKG_INSTALLED_DIR=/opt/vcpkg_installed \
+-DFETCHCONTENT_FULLY_DISCONNECTED=ON \
+-DFETCHCONTENT_SOURCE_DIR_BRPC=/opt/deps/brpc \
+-DFETCHCONTENT_SOURCE_DIR_CPPRESTSDK=/opt/deps/cpprestsdk \
+-DFETCHCONTENT_SOURCE_DIR_ETCD_CPP_APIV3=/opt/deps/etcd_cpp_apiv3 \
+-DFETCHCONTENT_SOURCE_DIR_XXHASH=/opt/deps/xxHash
 ```
 
 ## Start etcd
@@ -61,6 +64,8 @@ From the `xllm-service/` directory, start the combined HTTP/RPC entry point:
 ```
 
 `tokenizer_path` must contain the tokenizer configuration for the engines' model. HTTP accepts client requests; RPC communicates with engines. The HTTP port may remain closed until a complete instance group registers. Engines must be able to reach the RPC port; in PD mode, Decode returns all generated tokens, including the first, through this port.
+
+For local checks, `dist/bin/xllm_http_serving` accepts `--port` for immediate HTTP access and `--rpc_server_port` for engine callbacks. Use distinct ports. `dist/bin/xllm_rpc_serving` accepts `--port` or `--listen_addr` for RPC only. All entry points use the same tokenizer and etcd flags.
 
 ## Start engines
 

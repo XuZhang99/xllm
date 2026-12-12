@@ -87,11 +87,10 @@ cc_library(
 target_link_libraries(xllm_http_service PRIVATE brpc-static leveldb::leveldb ZLIB::ZLIB protobuf::libprotobuf OpenSSL::SSL OpenSSL::Crypto)
 
 cc_binary(
-  NAME 
+  NAME
     xllm_http_serving
-  SRCS 
+  SRCS
     main.cpp
   DEPS
-    :xllm_http_service
-    gflags::gflags
+    :service_server
 )

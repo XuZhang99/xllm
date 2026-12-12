@@ -140,11 +140,15 @@ Scheduler::Scheduler(const Options& options) : options_(options) {
 }
 
 Scheduler::~Scheduler() {
+  exited_ = true;
   if (kv_directory_) {
     kv_directory_->stop();
   }
   if (etcd_client_) {
     etcd_client_->stop_watch();
+  }
+  if (heartbeat_thread_ && heartbeat_thread_->joinable()) {
+    heartbeat_thread_->join();
   }
 }
 

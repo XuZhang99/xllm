@@ -18,15 +18,13 @@ CAR 结合目录中的 Device/Host 连续前缀命中和实例负载选点，内
 
 ## 构建和回归
 
-仓库根目录的 vcpkg 清单为 service 构建声明 ZeroMQ 依赖。
-在已准备好项目依赖的开发环境执行：
+service 的清单已声明 ZeroMQ。请在 service 源码目录下使用[编译与运行](/zh/xllm_service/getting_started/)中的 SDK 安装目录。
 
 ```bash
-mkdir -p build
-cd build
-cmake .. -DBUILD_TESTING=ON
-make -j 8
-ctest --output-on-failure -R '^(KV(Index|EventDecoder|Directory|CacheQuery)|CacheAwareRouting)'
+cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release \
+  -DCMAKE_PREFIX_PATH="$XLLM_PREFIX" -DBUILD_TESTING=ON
+cmake --build build --target tests/all --parallel 8
+ctest --test-dir build --output-on-failure -R '^(KV(Index|EventDecoder|Directory|CacheQuery)|CacheAwareRouting)'
 ```
 
 回归使用真实 TCP XPUB/ROUTER 模拟 xLLM 发布端，不需要模型、NPU 或 etcd。

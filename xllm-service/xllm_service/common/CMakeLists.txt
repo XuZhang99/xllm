@@ -31,8 +31,13 @@ cc_library(
     glog::glog
     gflags::gflags
     nlohmann_json::nlohmann_json
-    SMHasherSupport
     XLLM::protocol
-    xxHash
+    Eigen3::Eigen
+    Boost::headers
+    brpc-static
+    leveldb::leveldb
+    ZLIB::ZLIB
+    protobuf::libprotobuf
+    OpenSSL::SSL
+    OpenSSL::Crypto
 )
-add_dependencies(common brpc-static)

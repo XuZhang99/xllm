@@ -63,19 +63,32 @@ xllm-service/
 
 
 ## 4. Quick Start
-#### Installation
+
+Use Linux, CMake 3.27 or newer, Ninja, Git and a C++20 compiler. Start from the service directory or a copy of it. Supply the matching *XLLMCommon* install prefix and a bootstrapped vcpkg checkout. The prefix contains `lib/cmake/XLLMCommon/XLLMCommonConfig.cmake`. Use the same architecture, libstdc++ ABI and dependency versions as the SDK.
+
+The service manifest pins the package baseline. CMake fetches brpc, cpprestsdk, etcd-cpp-apiv3 and xxHash at the commits in `third_party/CMakeLists.txt`. The service consumes the installed tokenizer and template libraries. It needs no Rust compiler, PyTorch or accelerator runtime.
+
 ```bash
-git clone https://github.com/xLLM-AI/xllm.git
-cd xllm
-git submodule update --init third_party/brpc third_party/cpprestsdk third_party/etcd_cpp_apiv3 \
-    third_party/minja third_party/sentencepiece third_party/smhasher third_party/xxHash
-cd xllm-service
+export VCPKG_ROOT=/path/to/vcpkg
+export XLLM_PREFIX=/path/to/installed/sdk
+cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release \
+  -DCMAKE_PREFIX_PATH="$XLLM_PREFIX" -DBUILD_TESTING=ON
+cmake --build build --parallel 8
+ctest --test-dir build --output-on-failure
+cmake --install build --component service --prefix "$PWD/dist"
 ```
-#### Compilation
-compile xllm-service: 
+
+The `service` install component places all three executables in `dist/bin`. Tests are optional. Omit `-DBUILD_TESTING=ON` and the CTest command for a runtime build. For paired releases pass `-DXLLM_SERVICE_EXPECTED_REVISION=<full-commit>`. CMake rejects a different SDK revision or an incompatible `-DUSE_CXX11_ABI` setting.
+
+For an offline build, preinstall the manifest dependencies and pass the following options to the same configure command. Each source directory must contain the corresponding pinned revision.
+
 ```bash
-cmake -S . -B build
-cmake --build build --target xllm_master_serving --parallel 8
+-DVCPKG_MANIFEST_INSTALL=OFF -DVCPKG_INSTALLED_DIR=/opt/vcpkg_installed \
+-DFETCHCONTENT_FULLY_DISCONNECTED=ON \
+-DFETCHCONTENT_SOURCE_DIR_BRPC=/opt/deps/brpc \
+-DFETCHCONTENT_SOURCE_DIR_CPPRESTSDK=/opt/deps/cpprestsdk \
+-DFETCHCONTENT_SOURCE_DIR_ETCD_CPP_APIV3=/opt/deps/etcd_cpp_apiv3 \
+-DFETCHCONTENT_SOURCE_DIR_XXHASH=/opt/deps/xxHash
 ```
 
 For deployment and configuration, see the [xLLM Service guide](https://docs.xllm-ai.com/en/xllm_service/getting_started/).

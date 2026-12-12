@@ -164,14 +164,13 @@ Recovery buffers bounded live deltas, removes duplicates against the watermark a
 
 ## Optional regression checks
 
-The root vcpkg manifest declares ZeroMQ for the service build. In a prepared build environment:
+The service manifest declares ZeroMQ. From the service source directory, use the SDK prefix from [Build and run](/en/xllm_service/getting_started/).
 
 ```bash
-mkdir -p build
-cd build
-cmake .. -DBUILD_TESTING=ON
-make -j8
-ctest --output-on-failure -R '^(KV(Index|EventDecoder|Directory|CacheQuery)|CacheAwareRouting)'
+cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release \
+  -DCMAKE_PREFIX_PATH="$XLLM_PREFIX" -DBUILD_TESTING=ON
+cmake --build build --target tests/all --parallel 8
+ctest --test-dir build --output-on-failure -R '^(KV(Index|EventDecoder|Directory|CacheQuery)|CacheAwareRouting)'
 ```
 
 These protocol regressions use TCP XPUB/ROUTER publishers and require no model, NPU or etcd. They cover discovery, tier replicas, contiguous prefixes, DP isolation, snapshot/delta merging, disconnects, process replacement, capacity limits and internal-query validation.

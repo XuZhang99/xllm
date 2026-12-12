@@ -12,9 +12,9 @@ add_subdirectory(http_service)
 add_subdirectory(kv_indexer)
 add_subdirectory(scheduler)
 
-cc_binary(
+cc_library(
   NAME
-    xllm_master_serving
+    service_server
   HDRS
     master.h
   SRCS
@@ -22,4 +22,13 @@ cc_binary(
   DEPS
     :xllm_http_service
     :xllm_rpc_service
+)
+
+cc_binary(
+  NAME
+    xllm_master_serving
+  SRCS
+    main.cpp
+  DEPS
+    :service_server
 )

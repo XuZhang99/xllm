@@ -55,19 +55,32 @@ xllm-service/
 
 
 ## 4. 快速开始
-#### 安装
+
+在 Linux 下准备 CMake 3.27 或更新版本、Ninja、Git、支持 C++20 的编译器和已初始化的 vcpkg。在 service 源码目录或其独立副本中执行命令。配套的 *XLLMCommon* 安装目录应包含 `lib/cmake/XLLMCommon/XLLMCommonConfig.cmake`，并与 service 使用相同的架构、libstdc++ ABI 和依赖版本。
+
+service 自带的 vcpkg 清单固定了依赖基线。CMake 按 `third_party/CMakeLists.txt` 中的提交获取 brpc、cpprestsdk、etcd-cpp-apiv3 和 xxHash。service 直接链接 SDK 中的 tokenizer 和模板库，无需安装 Rust、PyTorch 或加速器运行时。
+
 ```bash
-git clone https://github.com/xLLM-AI/xllm.git
-cd xllm
-git submodule update --init third_party/brpc third_party/cpprestsdk third_party/etcd_cpp_apiv3 \
-    third_party/minja third_party/sentencepiece third_party/smhasher third_party/xxHash
-cd xllm-service
+export VCPKG_ROOT=/path/to/vcpkg
+export XLLM_PREFIX=/path/to/installed/sdk
+cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release \
+  -DCMAKE_PREFIX_PATH="$XLLM_PREFIX" -DBUILD_TESTING=ON
+cmake --build build --parallel 8
+ctest --test-dir build --output-on-failure
+cmake --install build --component service --prefix "$PWD/dist"
 ```
-#### 编译
-编译执行
+
+`service` 安装组件将三个程序放入 `dist/bin`。仅构建服务时可省去 `-DBUILD_TESTING=ON` 和 CTest 命令。配套发布时传入 `-DXLLM_SERVICE_EXPECTED_REVISION=<完整提交号>`。SDK 提交号不同或 `-DUSE_CXX11_ABI` 与 SDK 不匹配时，配置会失败。
+
+离线构建时，先安装清单依赖，再将以下参数追加到上述配置命令。四个源码目录应分别对应固定的提交。
+
 ```bash
-cmake -S . -B build
-cmake --build build --target xllm_master_serving --parallel 8
+-DVCPKG_MANIFEST_INSTALL=OFF -DVCPKG_INSTALLED_DIR=/opt/vcpkg_installed \
+-DFETCHCONTENT_FULLY_DISCONNECTED=ON \
+-DFETCHCONTENT_SOURCE_DIR_BRPC=/opt/deps/brpc \
+-DFETCHCONTENT_SOURCE_DIR_CPPRESTSDK=/opt/deps/cpprestsdk \
+-DFETCHCONTENT_SOURCE_DIR_ETCD_CPP_APIV3=/opt/deps/etcd_cpp_apiv3 \
+-DFETCHCONTENT_SOURCE_DIR_XXHASH=/opt/deps/xxHash
 ```
 
 部署和配置请参阅 [xLLM Service 中文指南](https://docs.xllm-ai.com/zh/xllm_service/getting_started/)。
