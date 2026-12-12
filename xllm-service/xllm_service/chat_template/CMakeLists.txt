@@ -46,7 +46,6 @@ cc_library (
     nlohmann_json::nlohmann_json
     XLLM::protocol
 )
-target_link_libraries(message_projection PUBLIC brpc-static leveldb::leveldb ZLIB::ZLIB protobuf::libprotobuf OpenSSL::SSL OpenSSL::Crypto)
 
 cc_library(
   NAME

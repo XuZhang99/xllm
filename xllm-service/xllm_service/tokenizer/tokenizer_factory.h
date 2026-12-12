@@ -18,14 +18,14 @@ limitations under the License.
 #include <memory>
 #include <string>
 
-#include "tokenizer/tokenizer.h"
+#include "core/framework/tokenizer/tokenizer.h"
 #include "tokenizer/tokenizer_args.h"
 
 namespace xllm_service {
 
 class TokenizerFactory final {
  public:
-  static std::unique_ptr<Tokenizer> create_tokenizer(
+  static std::unique_ptr<xllm::Tokenizer> create_tokenizer(
       const std::string& model_weights_path,
       TokenizerArgs* tokenizer_args);
 };

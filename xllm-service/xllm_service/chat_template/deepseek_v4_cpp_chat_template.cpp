@@ -19,7 +19,8 @@ limitations under the License.
 
 namespace xllm_service {
 
-DeepseekV4CppChatTemplate::DeepseekV4CppChatTemplate(const TokenizerArgs& args)
+DeepseekV4CppChatTemplate::DeepseekV4CppChatTemplate(
+    const xllm::TokenizerArgs& args)
     : renderer_(args.bos_token()) {}
 
 std::optional<std::string> DeepseekV4CppChatTemplate::apply(

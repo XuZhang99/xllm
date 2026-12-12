@@ -78,7 +78,9 @@ ctest --test-dir build --output-on-failure
 cmake --install build --component service --prefix "$PWD/dist"
 ```
 
-The `service` install component places all three executables in `dist/bin`. Tests are optional. Omit `-DBUILD_TESTING=ON` and the CTest command for a runtime build. For paired releases pass `-DXLLM_SERVICE_EXPECTED_REVISION=<full-commit>`. CMake rejects a different SDK revision or an incompatible `-DUSE_CXX11_ABI` setting.
+The `service` component installs all three binaries under `dist/bin`. Tests are optional. Omit `-DBUILD_TESTING=ON` and the CTest step for a runtime build. CMake rejects a mismatched `-DUSE_CXX11_ABI` or `-DXLLM_SERVICE_EXPECTED_REVISION`.
+
+To package a release, set `-DXLLM_SERVICE_EXPECTED_REVISION=<full-commit>` and `-DXLLM_SERVICE_WHEEL=/absolute/path/to/engine.whl` during configuration, then run `cmake --build build --target service_release`. The target checks the SDK against the wheel and packages the wheel, service binaries, build information and checksums in one tar archive. See [Paired release and rollback](docs/paired_release.md).
 
 For an offline build, preinstall the manifest dependencies and pass the following options to the same configure command. Each source directory must contain the corresponding pinned revision.
 

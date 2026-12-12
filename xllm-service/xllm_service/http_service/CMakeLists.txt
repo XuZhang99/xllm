@@ -42,7 +42,6 @@ cc_library(
     nlohmann_json::nlohmann_json
     XLLM::protocol
 )
-target_link_libraries(anthropic_adapter PUBLIC brpc-static leveldb::leveldb ZLIB::ZLIB protobuf::libprotobuf OpenSSL::SSL OpenSSL::Crypto)
 
 cc_library(
   NAME
@@ -60,7 +59,6 @@ cc_library(
     nlohmann_json::nlohmann_json
     XLLM::protocol
 )
-target_link_libraries(anthropic_stream_encoder PUBLIC brpc-static leveldb::leveldb ZLIB::ZLIB protobuf::libprotobuf OpenSSL::SSL OpenSSL::Crypto)
 
 cc_library(
   NAME
@@ -69,7 +67,7 @@ cc_library(
     service.h
     request_tracer.h
   SRCS
-    service.cpp 
+    service.cpp
     request_tracer.cpp
   DEPS
     :anthropic_adapter
@@ -84,7 +82,6 @@ cc_library(
     proto::proto_http_service
     XLLM::protocol
 )
-target_link_libraries(xllm_http_service PRIVATE brpc-static leveldb::leveldb ZLIB::ZLIB protobuf::libprotobuf OpenSSL::SSL OpenSSL::Crypto)
 
 cc_binary(
   NAME

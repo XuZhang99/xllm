@@ -22,14 +22,14 @@ limitations under the License.
 
 #include "chat_template/chat_template.h"
 #include "core/framework/chat_template/deepseek_v4_renderer.h"
-#include "tokenizer/tokenizer_args.h"
+#include "core/framework/tokenizer/tokenizer_args.h"
 
 namespace xllm_service {
 
 // V4 already renders the BOS and role markers.
 class DeepseekV4CppChatTemplate final : public ChatTemplate {
  public:
-  explicit DeepseekV4CppChatTemplate(const TokenizerArgs& args);
+  explicit DeepseekV4CppChatTemplate(const xllm::TokenizerArgs& args);
 
   bool encode_add_special_tokens() const override { return false; }
 

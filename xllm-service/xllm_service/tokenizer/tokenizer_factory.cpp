@@ -22,7 +22,7 @@ limitations under the License.
 
 namespace xllm_service {
 
-std::unique_ptr<Tokenizer> TokenizerFactory::create_tokenizer(
+std::unique_ptr<xllm::Tokenizer> TokenizerFactory::create_tokenizer(
     const std::string& model_weights_path,
     TokenizerArgs* tokenizer_args) {
   if (!xllm::load_tokenizer_config(model_weights_path, tokenizer_args)) {

@@ -19,4 +19,3 @@ cc_library(
     proto::proto_rpc_service
     XLLM::protocol
 )
-target_link_libraries(managers PRIVATE brpc-static)

@@ -32,7 +32,6 @@ cc_library(
     tokenizer
     chat_template
 )
-target_link_libraries(xllm_rpc_service PRIVATE brpc-static)
 
 cc_binary(
   NAME
@@ -55,4 +54,3 @@ cc_library(
     glog::glog
     proto::proto_rpc_service
 )
-target_link_libraries(xllm_rpc_client PRIVATE brpc-static)
