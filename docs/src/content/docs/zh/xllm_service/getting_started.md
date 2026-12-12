@@ -17,7 +17,7 @@ python -m pip install /path/to/xllm_service-*.whl
 
 ### 准备依赖
 
-使用 Linux 开发环境，准备 CMake 3.27 或更新版本、支持 C++20 的编译器、Rust/Cargo、安装了 PyTorch 的 Python、Git 及依赖所需的原生构建工具。Ascend 引擎环境参考[快速开始](/zh/getting_started/quick_start/)准备兼容的 xLLM/CANN 环境。etcd 服务端需从[官方发行版](https://github.com/etcd-io/etcd/releases)单独安装。
+在 Linux 上准备 CMake 3.27 或更新版本、C++20 编译器、已完成引导的 vcpkg 和与引擎版本匹配的 XLLMCommon SDK。SDK 前缀下应包含 `lib/cmake/XLLMCommon/XLLMCommonConfig.cmake`。服务端构建无需 Rust、PyTorch 或设备 SDK。etcd 服务端需从[官方发行版](https://github.com/etcd-io/etcd/releases)单独安装。
 
 开发镜像将同步 etcd C++ 客户端安装在 `/opt/xllm/etcd`。使用旧镜像或自建 Linux 环境时，将 `VCPKG_ROOT` 指向已完成引导的 vcpkg 目录，在 xLLM 仓库根目录执行 `bash docker/install_etcd_cpp.sh` 后再配置 Service。
 
@@ -25,16 +25,26 @@ python -m pip install /path/to/xllm_service-*.whl
 
 ### 构建独立 wheel
 
-在已安装 `setuptools>=77.0.3` 和 `wheel` 的环境中，从完整的 xLLM 仓库构建。使用 `MAX_JOBS` 设置构建并发数，默认为 8。
+在 `xllm-service/` 中安装 `setuptools>=77.0.3` 和 `wheel` 后运行以下命令。单独复制服务目录时，使用 `cp -RL` 将版本号和许可证的符号链接展开为文件。通过 `MAX_JOBS` 设置并行任务数，默认为 8。
 
 ```bash
-git clone https://github.com/xLLM-AI/xllm.git
-cd xllm/xllm-service
+export VCPKG_ROOT=/path/to/vcpkg
+export CMAKE_PREFIX_PATH="/path/to/installed/sdk${CMAKE_PREFIX_PATH:+:$CMAKE_PREFIX_PATH}"
 python setup.py bdist_wheel
 python -m pip install dist/xllm_service-*.whl
 ```
 
 也可以在 `xllm-service/` 下运行 `python setup.py install`，一步完成构建和安装。
+
+### 使用 CMake 构建三个服务入口
+
+在同一目录下使用相同的环境变量。若要固定 SDK 版本，配置时加上 `-DXLLM_SERVICE_EXPECTED_REVISION=<完整提交哈希>`。
+
+```bash
+cmake -S . -B build/service -DCMAKE_BUILD_TYPE=Release
+cmake --build build/service --parallel 8
+cmake --install build/service --component service --prefix "$PWD/dist"
+```
 
 ## 运行 service 测试
 

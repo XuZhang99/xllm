@@ -12,9 +12,9 @@ add_subdirectory(http_service)
 add_subdirectory(kv_indexer)
 add_subdirectory(scheduler)
 
-cc_binary(
+cc_library(
   NAME
-    xllm_master_serving
+    service_server
   HDRS
     master.h
   SRCS
@@ -24,11 +24,26 @@ cc_binary(
     :xllm_rpc_service
 )
 
+cc_binary(
+  NAME
+    xllm_master_serving
+  SRCS
+    main.cpp
+  DEPS
+    :service_server
+)
+
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
   # DT_RPATH also resolves indirect dependencies such as tcmalloc's libunwind.
-  target_link_options(xllm_master_serving PRIVATE "LINKER:--disable-new-dtags")
-  set_target_properties(xllm_master_serving PROPERTIES INSTALL_RPATH "$ORIGIN/../lib")
-  install(TARGETS xllm_master_serving RUNTIME DESTINATION bin)
+  foreach(binary IN ITEMS xllm_master_serving xllm_http_serving xllm_rpc_serving)
+    target_link_options(${binary} PRIVATE "LINKER:--disable-new-dtags")
+    set_target_properties(${binary} PROPERTIES INSTALL_RPATH "$ORIGIN/../lib")
+  endforeach()
+  install(TARGETS xllm_master_serving RUNTIME DESTINATION bin COMPONENT service)
+  # The Python wheel only builds the combined server. The explicit service
+  # component also ships the separate HTTP and RPC entry points.
+  install(TARGETS xllm_http_serving xllm_rpc_serving
+    RUNTIME DESTINATION bin COMPONENT service EXCLUDE_FROM_ALL)
   install(CODE [[
     file(GET_RUNTIME_DEPENDENCIES
       EXECUTABLES "$<TARGET_FILE:xllm_master_serving>"
@@ -43,5 +58,5 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
       file(REAL_PATH "${library}" source)
       file(INSTALL DESTINATION "${CMAKE_INSTALL_PREFIX}/lib" FILES "${source}" RENAME "${soname}")
     endforeach()
-  ]])
+  ]] COMPONENT service)
 endif()

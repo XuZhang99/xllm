@@ -85,11 +85,10 @@ cc_library(
 )
 
 cc_binary(
-  NAME 
+  NAME
     xllm_http_serving
-  SRCS 
+  SRCS
     main.cpp
   DEPS
-    :xllm_http_service
-    gflags::gflags
+    :service_server
 )

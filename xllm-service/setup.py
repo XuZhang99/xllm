@@ -22,8 +22,6 @@ def _build_native(build_temp: str, *, testing: bool) -> Path:
     if sys.platform != "linux":
         raise RuntimeError("Building xllm-service requires Linux")
 
-    import torch
-
     build_dir = Path(build_temp).resolve() / "native"
     jobs = os.environ.get("MAX_JOBS", "8")
     target = "service_tests" if testing else "xllm_master_serving"
@@ -35,7 +33,6 @@ def _build_native(build_temp: str, *, testing: bool) -> Path:
             "-B",
             build_dir,
             "-DCMAKE_BUILD_TYPE=Release",
-            f"-DUSE_CXX11_ABI={int(torch.compiled_with_cxx11_abi())}",
             f"-DBUILD_TESTING={'ON' if testing else 'OFF'}",
         ]
     )

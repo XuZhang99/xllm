@@ -33,4 +33,6 @@ cc_library(
     gflags::gflags
     nlohmann_json::nlohmann_json
     XLLM::protocol
+    Eigen3::Eigen
+    Boost::headers
 )

@@ -90,6 +90,8 @@ target_link_libraries(xllm_base PUBLIC
   glog::glog nlohmann_json::nlohmann_json)
 xllm_common_component(xllm_base base Base)
 
+install(DIRECTORY "${xllm_root}/cmake/vcpkg"
+  DESTINATION "${common_package_dir}" COMPONENT native_sdk)
 install(FILES "${xllm_root}/cmake/FindSentencePiece.cmake"
   DESTINATION "${common_package_dir}" COMPONENT native_sdk)
 add_subdirectory("${xllm_src}/core/framework/tokenizer"

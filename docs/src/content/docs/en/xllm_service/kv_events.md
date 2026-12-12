@@ -164,7 +164,7 @@ Recovery buffers bounded live deltas, removes duplicates against the watermark a
 
 ## Optional regression checks
 
-The root vcpkg manifest declares ZeroMQ for the service build. Run these regressions from `xllm-service/` after installing the build dependencies.
+The service declares its ZeroMQ dependency in `xllm-service/vcpkg.json`. Run these regressions from `xllm-service/` after installing the build dependencies.
 
 ```bash
 python setup.py test -R '^(KV(Index|EventDecoder|Directory|CacheQuery)|CacheAwareRouting)'

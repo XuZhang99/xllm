@@ -15,6 +15,8 @@ limitations under the License.
 
 #pragma once
 
+#include <atomic>
+
 #include "chat_template/chat_template.h"
 #include "chat_template/jinja_chat_template.h"
 #include "common/call_data.h"
@@ -35,7 +37,7 @@ namespace xllm_service {
 // A scheduler for scheduling requests and instances
 class Scheduler final {
  public:
-  Scheduler(const Options& options);
+  explicit Scheduler(const Options& options);
   ~Scheduler();
 
   bool schedule(std::shared_ptr<Request> request,
@@ -52,8 +54,6 @@ class Scheduler final {
       const std::string& instance_name);
 
   bool handle_instance_heartbeat(const proto::HeartbeatRequest* req);
-
-  void exited() { exited_ = true; }
 
   // Returns true if at least one valid instance group is available.
   bool has_available_instances() const;
@@ -115,7 +115,7 @@ class Scheduler final {
  private:
   Options options_;
 
-  bool exited_ = false;
+  std::atomic<bool> exited_{false};
 
   bool is_master_service_ = false;
 

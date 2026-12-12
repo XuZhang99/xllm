@@ -18,7 +18,7 @@ CAR 结合目录中的 Device/Host 连续前缀命中和实例负载选点，内
 
 ## 构建和回归
 
-仓库根目录的 vcpkg 清单为 service 构建声明 ZeroMQ 依赖。
+`xllm-service/vcpkg.json` 声明了 ZeroMQ 依赖。
 在准备好构建依赖的 `xllm-service/` 目录下运行回归测试。
 
 ```bash

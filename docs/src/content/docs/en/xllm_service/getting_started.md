@@ -17,7 +17,7 @@ Install the etcd server separately from the [official releases](https://github.c
 
 ### Prepare dependencies
 
-Build service in a Linux development environment with CMake 3.27 or later, a compiler supporting C++20, Rust/Cargo, Python with PyTorch, Git and the native build tools required by its dependencies. For Ascend engines, prepare the compatible xLLM/CANN environment using [Quick start](/en/getting_started/quick_start/). Install the etcd server separately using the [official releases](https://github.com/etcd-io/etcd/releases).
+Use Linux with CMake 3.27 or later, a C++20 compiler, a bootstrapped vcpkg checkout and the XLLMCommon SDK from the matching engine release. The SDK prefix must contain `lib/cmake/XLLMCommon/XLLMCommonConfig.cmake`. The service build requires no Rust, PyTorch or device SDK. Install the etcd server separately from the [official releases](https://github.com/etcd-io/etcd/releases).
 
 The development image includes the synchronous etcd C++ client under `/opt/xllm/etcd`. On an older image or a custom Linux installation, set `VCPKG_ROOT` to a bootstrapped vcpkg checkout and run `bash docker/install_etcd_cpp.sh` from the xLLM repository root before configuring Service.
 
@@ -25,16 +25,26 @@ For a user-local installation, set `ETCD_CPP_INSTALL_PREFIX` to a writable direc
 
 ### Build the standalone wheel
 
-Build from a full xLLM checkout with `setuptools>=77.0.3` and `wheel` installed. Set `MAX_JOBS` to change the default of eight parallel build jobs.
+Run these commands in `xllm-service/` with `setuptools>=77.0.3` and `wheel` installed. When copying the directory to a separate host, use `cp -RL` to include the version and license files referenced by symlinks. Set `MAX_JOBS` to change the default of eight parallel build jobs.
 
 ```bash
-git clone https://github.com/xLLM-AI/xllm.git
-cd xllm/xllm-service
+export VCPKG_ROOT=/path/to/vcpkg
+export CMAKE_PREFIX_PATH="/path/to/installed/sdk${CMAKE_PREFIX_PATH:+:$CMAKE_PREFIX_PATH}"
 python setup.py bdist_wheel
 python -m pip install dist/xllm_service-*.whl
 ```
 
 Alternatively, run `python setup.py install` from `xllm-service/` to build and install in one step.
+
+### Build all three service entry points with CMake
+
+Use the same directory and environment. To pin the SDK revision, add `-DXLLM_SERVICE_EXPECTED_REVISION=<full-commit>` when configuring.
+
+```bash
+cmake -S . -B build/service -DCMAKE_BUILD_TYPE=Release
+cmake --build build/service --parallel 8
+cmake --install build/service --component service --prefix "$PWD/dist"
+```
 
 ## Run the service tests
 

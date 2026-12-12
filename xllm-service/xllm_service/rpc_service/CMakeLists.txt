@@ -35,13 +35,12 @@ cc_library(
 )
 
 cc_binary(
-  NAME 
+  NAME
     xllm_rpc_serving
-  SRCS 
+  SRCS
     main.cpp
   DEPS
-    :xllm_rpc_service
-    gflags::gflags   
+    :service_server
 )
 
 cc_library(

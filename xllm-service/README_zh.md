@@ -56,13 +56,22 @@ xllm-service/
 
 ## 4. 快速开始
 
-在已准备好构建依赖的 Linux 环境中，从完整的 xLLM 仓库构建独立 wheel。
+在 Linux 上使用 CMake 3.27 或更新版本、C++20 编译器、vcpkg、etcd C++ 客户端和与引擎匹配的 XLLMCommon SDK。在 `xllm-service/` 下执行以下命令。单独复制源码时使用 `cp -RL` 展开版本号和许可证的符号链接。
 
 ```bash
-git clone https://github.com/xLLM-AI/xllm.git
-cd xllm/xllm-service
+export VCPKG_ROOT=/path/to/vcpkg
+export CMAKE_PREFIX_PATH="/path/to/installed/sdk${CMAKE_PREFIX_PATH:+:$CMAKE_PREFIX_PATH}"
 python setup.py bdist_wheel
 python -m pip install dist/xllm_service-*.whl
+```
+
+如需同时构建主服务、HTTP 和 RPC 三个入口并运行测试，可直接使用 CMake。
+
+```bash
+cmake -S . -B build/service -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=ON
+cmake --build build/service --parallel 8
+ctest --test-dir build/service --output-on-failure
+cmake --install build/service --component service --prefix "$PWD/dist"
 ```
 
 安装后使用 `xllm-service` 启动网关。部署和配置请参阅 [xLLM Service 中文指南](https://docs.xllm-ai.com/zh/xllm_service/getting_started/)。
@@ -77,4 +86,4 @@ python -m pip install dist/xllm_service-*.whl
 ---
 
 ## 6. 许可证
-[Apache License](../LICENSE)
+[Apache License](./LICENSE)

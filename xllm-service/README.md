@@ -64,13 +64,22 @@ xllm-service/
 
 ## 4. Quick Start
 
-Build a standalone wheel from the full xLLM checkout in a Linux development environment.
+Use Linux with CMake 3.27 or later, a C++20 compiler, vcpkg, the etcd C++ client and the matching XLLMCommon SDK. Run these commands in `xllm-service/`. To copy the sources to another machine, use `cp -RL` so the version and license symlinks become regular files.
 
 ```bash
-git clone https://github.com/xLLM-AI/xllm.git
-cd xllm/xllm-service
+export VCPKG_ROOT=/path/to/vcpkg
+export CMAKE_PREFIX_PATH="/path/to/installed/sdk${CMAKE_PREFIX_PATH:+:$CMAKE_PREFIX_PATH}"
 python setup.py bdist_wheel
 python -m pip install dist/xllm_service-*.whl
+```
+
+To build the combined, HTTP and RPC servers and run the tests, use CMake directly.
+
+```bash
+cmake -S . -B build/service -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=ON
+cmake --build build/service --parallel 8
+ctest --test-dir build/service --output-on-failure
+cmake --install build/service --component service --prefix "$PWD/dist"
 ```
 
 Run `xllm-service` to start the installed gateway. For deployment and configuration, see the [xLLM Service guide](https://docs.xllm-ai.com/en/xllm_service/getting_started/).
@@ -85,4 +94,4 @@ If you encounter any issues along the way, you are welcomed to submit reproducib
 
 ## 6. License
 
-[Apache License](../LICENSE)
+[Apache License](./LICENSE)
