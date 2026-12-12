@@ -13,7 +13,7 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 #
-# ==============================================================================
+# =======================================================================
 
 cmake_minimum_required(VERSION 3.27)
 
@@ -94,6 +94,28 @@ install(FILES "${xllm_root}/cmake/FindSentencePiece.cmake"
   DESTINATION "${common_package_dir}" COMPONENT native_sdk)
 add_subdirectory("${xllm_src}/core/framework/tokenizer"
   "${CMAKE_BINARY_DIR}/xllm/core/framework/tokenizer")
+
+add_subdirectory("${xllm_src}/proto" "${CMAKE_BINARY_DIR}/xllm/proto")
+
+add_library(xllm_api_codec STATIC
+  ${xllm_src}/api_service/anthropic_json_codec.cpp
+  ${xllm_src}/api_service/openai_generation_json.cpp
+  ${xllm_src}/api_service/chat_json_parser.cpp
+  ${xllm_src}/api_service/json_fast_path.cpp
+  ${xllm_src}/api_service/json_scan.cpp
+  ${xllm_src}/api_service/anthropic_stream_utils.cpp)
+target_sources(xllm_api_codec PUBLIC FILE_SET HEADERS BASE_DIRS "${xllm_src}" FILES
+  ${xllm_src}/core/common/engine_type.h
+  ${xllm_src}/api_service/openai_generation_json.h
+  ${xllm_src}/api_service/chat_json_parser.h
+  ${xllm_src}/api_service/json_fast_path.h
+  ${xllm_src}/api_service/json_scan.h
+  ${xllm_src}/api_service/anthropic_stream_utils.h
+  ${xllm_src}/api_service/serving_mode.h
+  ${xllm_src}/api_service/anthropic_json_codec.h)
+target_link_libraries(xllm_api_codec PUBLIC
+  XLLM::protocol glog::glog nlohmann_json::nlohmann_json)
+xllm_common_component(xllm_api_codec api_codec ApiCodec)
 
 configure_package_config_file(XLLMCommonConfig.cmake.in
   "${CMAKE_CURRENT_BINARY_DIR}/XLLMCommonConfig.cmake"

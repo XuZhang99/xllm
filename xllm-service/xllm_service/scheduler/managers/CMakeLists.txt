@@ -18,5 +18,5 @@ cc_library(
     glog::glog
     unofficial::brpc::brpc
     proto::proto_rpc_service
-    proto_xllm
+    XLLM::protocol
 )

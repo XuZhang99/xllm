@@ -18,7 +18,7 @@ limitations under the License.
 #include <cstdint>
 #include <string>
 
-#include "core/common/types.h"
+#include "core/common/engine_type.h"
 
 namespace xllm {
 
