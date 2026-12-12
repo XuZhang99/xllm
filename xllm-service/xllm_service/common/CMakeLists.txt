@@ -18,7 +18,6 @@ cc_library(
   SRCS
     anthropic_tracer.cpp
     call_data.cpp
-    ${XLLM_ROOT}/xllm/api_service/openai_generation_json.cpp
     global_gflags.cpp
     threadpool.cpp
     time_predictor.cpp
@@ -26,14 +25,14 @@ cc_library(
     metrics.cpp
   DEPS
     XLLM::base
+    XLLM::api_codec
     absl::random_random
     absl::strings
     glog::glog
     gflags::gflags
     nlohmann_json::nlohmann_json
     SMHasherSupport
-    proto_xllm
+    XLLM::protocol
     xxHash
 )
-target_include_directories(common PRIVATE ${XLLM_ROOT}/xllm)
 add_dependencies(common brpc-static)

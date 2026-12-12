@@ -70,6 +70,7 @@ def _stage_native_sdk(cmake_cmd: str, cmake_dir: str, extdir: str, env: dict[str
         "lib/cmake/XLLMNative",
         "lib/cmake/XLLMCommon",
         "lib/xllm-common",
+        "share/xllm-common",
     ):
         destination = os.path.join(extdir, relative_path)
         if os.path.isdir(destination):
