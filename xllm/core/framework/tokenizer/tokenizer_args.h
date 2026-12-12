@@ -33,6 +33,10 @@ struct TokenizerArgs {
   // Valid tokenizer types are "fast", "sentencepiece", and "tiktoken".
   PROPERTY(std::string, tokenizer_type) = "sentencepiece";
 
+  // The service honors tokenizer.json padding and truncation. The engine
+  // applies its own limits after tokenization.
+  PROPERTY(bool, keep_json_settings) = false;
+
   // Vocab file name.
   PROPERTY(std::string, vocab_file) = "tokenizer.model";
 

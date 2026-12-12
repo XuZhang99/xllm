@@ -8,7 +8,6 @@ cc_library(
     call_data.h
     closure_guard.h
     global_gflags.h
-    macros.h
     threadpool.h
     time_predictor.h
     types.h

@@ -160,12 +160,12 @@ FastTokenizer::FastTokenizer(const TokenizerArgs& tokenizer_args,
     : tokenizer_args_(tokenizer_args),
       byte_level_decoder_(has_byte_level_decoder(tokenizer_args.vocab_file())) {
   const char* path = tokenizer_args.vocab_file().c_str();
-  handle_ =
-      impl.has_value()
-          ? tokenizers_new_from_path_with_impl(path,
-                                               static_cast<int32_t>(*impl),
-                                               /*keep_json_settings=*/false)
-          : tokenizers_new_from_path(path, /*keep_json_settings=*/false);
+  handle_ = impl.has_value() ? tokenizers_new_from_path_with_impl(
+                                   path,
+                                   static_cast<int32_t>(*impl),
+                                   tokenizer_args_.keep_json_settings())
+                             : tokenizers_new_from_path(
+                                   path, tokenizer_args_.keep_json_settings());
   CHECK(handle_ != nullptr)
       << "Failed to load tokenizer from file: " << tokenizer_args.vocab_file();
 

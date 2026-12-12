@@ -15,7 +15,7 @@ limitations under the License.
 
 #pragma once
 
-#include "common/macros.h"
+#include "core/common/macros.h"
 #include "loadbalance_policy.h"
 
 namespace xllm_service {

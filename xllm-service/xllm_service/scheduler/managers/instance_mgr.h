@@ -26,11 +26,11 @@ limitations under the License.
 #include <utility>
 #include <vector>
 
-#include "common/macros.h"
 #include "common/options.h"
 #include "common/threadpool.h"
 #include "common/time_predictor.h"
 #include "common/types.h"
+#include "core/common/macros.h"
 #include "request/request.h"
 #include "rpc_service.pb.h"
 #include "scheduler/etcd_client/etcd_client.h"

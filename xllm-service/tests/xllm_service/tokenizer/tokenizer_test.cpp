@@ -20,7 +20,9 @@ limitations under the License.
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
+#include <utility>
 
+#include "core/framework/tokenizer/fast_tokenizer.h"
 #include "tokenizer/tokenizer_factory.h"
 #include "tokenizer/tokenizer_pool.h"
 
@@ -77,14 +79,18 @@ TEST(Tokenizer, FastTokenizerPoolPreservesExportedPadding) {
     "model":{"type":"BPE","vocab":{"<pad>":0,"a":1,"b":2,"ab":3},"merges":["a b"]}
   })";
   TokenizerArgs args;
-  FastTokenizer hf(path.string(), xllm::FastTokenizerImpl::HF);
+  TokenizerArgs hf_args;
+  hf_args.vocab_file(path.string()).keep_json_settings(true);
+  xllm::FastTokenizer hf(hf_args, xllm::FastTokenizerImpl::HF);
   std::vector<int32_t> expected;
   ASSERT_TRUE(hf.encode("ab", &expected));
   EXPECT_EQ(expected, (std::vector<int32_t>{3, 0, 0}));
-  FastTokenizer selected(path.string());
-  EXPECT_EQ(selected.impl(), xllm::FastTokenizerImpl::FASTOKENS);
-  TokenizerPool fast(TokenizerFactory::create_tokenizer(dir, &args),
-                     /*size=*/2);
+  auto selected = TokenizerFactory::create_tokenizer(dir, &args);
+  const auto* fast_tokenizer =
+      dynamic_cast<const xllm::FastTokenizer*>(selected.get());
+  ASSERT_NE(fast_tokenizer, nullptr);
+  EXPECT_EQ(fast_tokenizer->impl(), xllm::FastTokenizerImpl::FASTOKENS);
+  TokenizerPool fast(std::move(selected), /*size=*/2);
   for (const std::string& text : std::vector<std::string>{"ab", "ba"}) {
     std::vector<int32_t> ids;
     ASSERT_TRUE(hf.encode(text, &expected));
@@ -100,9 +106,12 @@ TEST(Tokenizer, FastTokenizerPoolPreservesExportedPadding) {
                "pad_id":0,"pad_type_id":0,"pad_token":"<pad>"},
     "model":{"type":"WordLevel","vocab":{"<pad>":0,"<unk>":1,"ab":2},"unk_token":"<unk>"}
   })";
-  FastTokenizer fallback(path.string());
-  ASSERT_EQ(fallback.impl(), xllm::FastTokenizerImpl::HF);
-  ASSERT_TRUE(fallback.clone()->encode("ab", &expected));
+  auto fallback = TokenizerFactory::create_tokenizer(dir, &args);
+  const auto* hf_tokenizer =
+      dynamic_cast<const xllm::FastTokenizer*>(fallback.get());
+  ASSERT_NE(hf_tokenizer, nullptr);
+  ASSERT_EQ(hf_tokenizer->impl(), xllm::FastTokenizerImpl::HF);
+  ASSERT_TRUE(fallback->clone()->encode("ab", &expected));
   EXPECT_EQ(expected, (std::vector<int32_t>{2, 0, 0}));
   std::filesystem::remove(path);
   std::filesystem::remove(dir);
