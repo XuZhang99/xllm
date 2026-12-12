@@ -1,6 +1,11 @@
 add_subdirectory(tokenizers)
 
 # The bundled SentencePiece uses the same protobuf runtime as the wire schemas.
+# The bundled darts.h performs arithmetic on distinct enum types. Keep
+# engine warning checks enabled for the SDK without applying this one to Darts.
+if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+  target_compile_options(sentencepiece PRIVATE -Wno-deprecated-enum-enum-conversion)
+endif()
 set(sp_src "${xllm_root}/third_party/sentencepiece")
 set(sp_binary "${CMAKE_BINARY_DIR}/third_party/sentencepiece")
 target_include_directories(sentencepiece SYSTEM PUBLIC
