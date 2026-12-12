@@ -29,7 +29,6 @@ limitations under the License.
 #include "llm/deepseek_v4_mtp.h"                         // IWYU pragma: keep
 #include "llm/glm5_dspark.h"                             // IWYU pragma: keep
 #include "llm/glm5_next.h"                               // IWYU pragma: keep
-#include "llm/npu/minimax_m2.h"                          // IWYU pragma: keep
 #include "llm/qwen3.h"                                   // IWYU pragma: keep
 #include "llm/qwen3_5.h"                                 // IWYU pragma: keep
 #include "llm/qwen3_5_mtp.h"                             // IWYU pragma: keep
@@ -100,7 +99,6 @@ limitations under the License.
 #include "llm/deepseek_v3.h"                             // IWYU pragma: keep
 #include "llm/mimo.h"                                    // IWYU pragma: keep
 #include "llm/mimo_mtp.h"                                // IWYU pragma: keep
-#include "llm/minimax_m2.h"                              // IWYU pragma: keep
 #include "llm/qwen2.h"                                   // IWYU pragma: keep
 #include "llm/qwen3.h"                                   // IWYU pragma: keep
 #include "llm/qwen3_moe.h"                               // IWYU pragma: keep

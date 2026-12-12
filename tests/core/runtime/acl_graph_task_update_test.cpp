@@ -834,15 +834,12 @@ TEST_F(AclGraphTaskUpdateTest,
 
 TEST_F(AclGraphTaskUpdateTest,
        NonQwenDefaultAttentionKeepsPagedAttentionInEagerAndGraph) {
-  ModelArgs non_qwen_args = model_args_;
-  non_qwen_args.model_type("minimax_m2");
-  non_qwen_args.dtype("bfloat16");
   auto non_qwen_model = std::make_unique<HybridConv1dMockLM>(
-      non_qwen_args, *device_, /*enable_fia_decode=*/false);
+      model_args_, *device_, /*enable_fia_decode=*/false);
 
   auto batch = create_decode_batch(/*batch_size=*/2);
   ASSERT_FALSE(batch->empty());
-  auto forward_input = batch->prepare_forward_input(non_qwen_args, nullptr);
+  auto forward_input = batch->prepare_forward_input(model_args_, nullptr);
   forward_input = forward_input.to(*device_, kDtype);
   populate_query_start_loc(forward_input.input_params);
 
@@ -854,7 +851,7 @@ TEST_F(AclGraphTaskUpdateTest,
 
   auto kv_graph = create_hybrid_kv_caches();
   auto graph_exec = std::make_unique<npu::AclGraphExecutorImpl>(
-      non_qwen_model.get(), non_qwen_args, *device_, options_);
+      non_qwen_model.get(), model_args_, *device_, options_);
   auto graph_out = graph_exec->run({forward_input.token_ids},
                                    {forward_input.positions},
                                    kv_graph,

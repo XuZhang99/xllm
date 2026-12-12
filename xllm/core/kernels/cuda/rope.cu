@@ -171,10 +171,8 @@ void rotary_embedding(
   // num_tokens = batch_size * seq_len
   const int positions_ndim = positions.dim();
   const int query_ndim = query.dim();
-  // For partial rotary models, e.g. MiniMax-M2 with head_dim=128 and
-  // rotary_dim=64, the cache width is the rotary dimension rather than the
-  // physical per-head stride. When query is already shaped as
-  // [*, num_heads, head_size], infer the real head_size from query itself.
+  // With partial RoPE the cache width can be smaller than the head size.
+  // Use the query's last dimension when it has an explicit head axis.
   int64_t head_size = (query_ndim == positions_ndim + 2)
                           ? query.size(-1)
                           : cos_sin_cache.size(-1);

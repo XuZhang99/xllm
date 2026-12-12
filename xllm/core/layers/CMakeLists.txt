@@ -46,9 +46,6 @@ cc_library(
     qwen3_decoder_layer.h
     qwen3_moe_decoder_layer.h
     $<$<BOOL:${USE_CUDA}>:rwkv7_decoder_layer.h>
-    $<$<BOOL:${USE_DCU}>:minimax_m2_attention.h>
-    $<$<BOOL:${USE_DCU}>:minimax_m2_decoder_layer.h>
-    $<$<BOOL:${USE_DCU}>:minimax_m2_tensor_parallel_rms_norm.h>
   SRCS
     $<$<BOOL:${USE_NPU}>:deepseek_v4_decoder_layer.cpp>
     qwen2_vision_layer.cpp
@@ -58,9 +55,6 @@ cc_library(
     qwen3_vision_layer.cpp
     qwen3_moe_decoder_layer.cpp
     $<$<BOOL:${USE_CUDA}>:rwkv7_decoder_layer.cpp>
-    $<$<BOOL:${USE_DCU}>:minimax_m2_attention.cpp>
-    $<$<BOOL:${USE_DCU}>:minimax_m2_decoder_layer.cpp>
-    $<$<BOOL:${USE_DCU}>:minimax_m2_tensor_parallel_rms_norm.cpp>
   DEPS
     $<$<BOOL:${USE_NPU}>:npu_layers>
     $<$<BOOL:${USE_NPU}>:npu_torch_layers>

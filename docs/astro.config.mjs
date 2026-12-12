@@ -286,18 +286,6 @@ export default defineConfig({
 										},
 									],
 								},
-								{
-									label: 'MinMax',
-									translations: { 'zh-CN': 'MinMax' },
-									collapsed: true,
-									items: [
-										{
-											label: 'MiniMax-M2.7',
-											translations: { 'zh-CN': 'MiniMax-M2.7' },
-											slug: 'cookbook/autoregressive_models/minmax/minmax_m2_7',
-										},
-									],
-								},
 							],
 						},
 						{

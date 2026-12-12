@@ -8,9 +8,6 @@ cc_library(
     attention.h
     fused_infer_attention_graph.h
     dcp_attention.h
-    minimax_m2_decode_layer.h
-    minimax_rms_norm.h
-    minimax_m2_attention.h
     qwen3_gated_delta_net_base.h
     qwen3_next_attention.h
     qwen3_next_gated_delta_net.h
@@ -29,9 +26,6 @@ cc_library(
     attention.cpp
     fused_infer_attention_graph.cpp
     dcp_attention.cpp
-    minimax_m2_decode_layer.cpp
-    minimax_rms_norm.cpp
-    minimax_m2_attention.cpp
     qwen3_gated_delta_net_base.cpp
     qwen3_next_attention.cpp
     qwen3_next_gated_delta_net.cpp
@@ -46,6 +40,5 @@ cc_library(
   DEPS
     :util
     :common_layers
-    :npu_layers
     :xllm_ops
 )

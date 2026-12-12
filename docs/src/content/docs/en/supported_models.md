@@ -46,7 +46,6 @@ Language models for chat, reasoning, and text generation.
 | GLM-5 | ✅ | ✅ | ❌ | [Guide ↗](/en/cookbook/autoregressive_models/glm/glm_5/) |
 | GLM-5.1 / GLM-5.2 / GLM-5.3 | ✅ | ✅ | — | [Guide ↗](/en/cookbook/autoregressive_models/glm/glm_5/) |
 | GLM-5.3-Flash | ✅ | — | — | [Preview guide ↗](/en/cookbook/autoregressive_models/glm/glm_5_3_flash/) |
-| MiniMax-M2.7 | ✅ | — | — | [Preview guide ↗](/en/cookbook/autoregressive_models/minmax/minmax_m2_7/) |
 
 </div>
 

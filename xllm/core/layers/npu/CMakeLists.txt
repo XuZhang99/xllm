@@ -4,10 +4,8 @@ cc_library(
   NAME
     npu_layers
   HDRS
-    rotary_embedding.h
     loader/rolling_weight_buffer.h
   SRCS
-    rotary_embedding.cpp
     loader/rolling_weight_buffer.cpp
   DEPS
     :worker_memory_resources
