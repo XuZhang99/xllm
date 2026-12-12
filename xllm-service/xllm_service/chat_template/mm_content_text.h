@@ -17,7 +17,7 @@ limitations under the License.
 
 #include <string>
 
-#include "chat_template/jinja_chat_template.h"
+#include "chat_template/message.h"
 
 namespace xllm_service {
 

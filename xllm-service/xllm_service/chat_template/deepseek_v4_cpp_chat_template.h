@@ -15,29 +15,21 @@ limitations under the License.
 
 #pragma once
 
-#include <memory>
 #include <nlohmann/json.hpp>
 #include <optional>
 #include <string>
 #include <vector>
 
 #include "chat_template/chat_template.h"
+#include "core/framework/chat_template/deepseek_v4_renderer.h"
 #include "tokenizer/tokenizer_args.h"
-
-namespace xllm {
-class DeepseekV4CppTemplate;
-}  // namespace xllm
 
 namespace xllm_service {
 
-// Renders DeepSeek V4 prompts via the upstream xllm::DeepseekV4CppTemplate; all
-// xllm/torch types are kept out of this header. The V4 template writes BOS/role
-// markers itself, so encode_add_special_tokens() is false to avoid a double
-// BOS.
-class DeepseekV4CppChatTemplate : public ChatTemplate {
+// V4 already renders the BOS and role markers.
+class DeepseekV4CppChatTemplate final : public ChatTemplate {
  public:
   explicit DeepseekV4CppChatTemplate(const TokenizerArgs& args);
-  ~DeepseekV4CppChatTemplate() override;
 
   bool encode_add_special_tokens() const override { return false; }
 
@@ -47,7 +39,7 @@ class DeepseekV4CppChatTemplate : public ChatTemplate {
       const nlohmann::ordered_json& chat_template_kwargs) const override;
 
  private:
-  std::unique_ptr<xllm::DeepseekV4CppTemplate> impl_;
+  xllm::DeepseekV4Renderer renderer_;
 };
 
 }  // namespace xllm_service

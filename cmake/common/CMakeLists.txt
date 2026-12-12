@@ -97,6 +97,19 @@ target_link_libraries(xllm_api_codec PUBLIC
   XLLM::protocol glog::glog nlohmann_json::nlohmann_json)
 xllm_common_component(xllm_api_codec api_codec ApiCodec)
 
+set(chat_src "${xllm_src}/core/framework/chat_template")
+add_library(xllm_chat_template STATIC
+  ${chat_src}/jinja_compatibility.cpp
+  ${chat_src}/jinja_renderer.cpp
+  ${chat_src}/deepseek_v4_renderer.cpp)
+target_sources(xllm_chat_template PUBLIC FILE_SET HEADERS BASE_DIRS "${xllm_src}" FILES
+  ${chat_src}/jinja_renderer.h
+  ${chat_src}/deepseek_v4_renderer.h)
+target_include_directories(xllm_chat_template SYSTEM PRIVATE
+  "${xllm_root}/third_party/minja/include")
+target_link_libraries(xllm_chat_template PUBLIC XLLM::base)
+xllm_common_component(xllm_chat_template chat_template ChatTemplate)
+
 configure_package_config_file(XLLMCommonConfig.cmake.in
   "${CMAKE_CURRENT_BINARY_DIR}/XLLMCommonConfig.cmake"
   INSTALL_DESTINATION "${common_package_dir}")

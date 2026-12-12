@@ -22,6 +22,7 @@ limitations under the License.
 
 #include "core/common/message.h"
 #include "core/common/types.h"
+#include "core/framework/chat_template/deepseek_v4_renderer.h"
 #include "framework/chat_template/chat_template.h"
 #include "framework/tokenizer/tokenizer_args.h"
 
@@ -39,7 +40,7 @@ class DeepseekV4CppTemplate final : public ChatTemplate {
       const nlohmann::ordered_json& chat_template_kwargs) const override;
 
  private:
-  std::string bos_token_;
+  DeepseekV4Renderer renderer_;
 };
 
 }  // namespace xllm

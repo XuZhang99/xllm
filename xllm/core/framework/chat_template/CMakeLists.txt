@@ -7,10 +7,13 @@ cc_library (
     chat_template
   HDRS
     chat_template.h
+    chat_template_inputs.h
   SRCS
     chat_template.cpp
+    chat_template_inputs.cpp
   DEPS
     :common
+    XLLM::chat_template
     nlohmann_json::nlohmann_json
 )
 

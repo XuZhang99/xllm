@@ -113,7 +113,7 @@ find_package(gRPC CONFIG REQUIRED)
 find_package(GTest CONFIG REQUIRED)
 find_package(nlohmann_json CONFIG REQUIRED)
 find_package(ZeroMQ CONFIG REQUIRED)
-find_package(XLLMCommon CONFIG REQUIRED COMPONENTS Base Protocol ApiCodec Tokenizer)
+find_package(XLLMCommon CONFIG REQUIRED COMPONENTS Base Protocol ApiCodec Tokenizer ChatTemplate)
 add_compile_definitions(_GLIBCXX_USE_CXX11_ABI=${XLLMCommon_CXX11_ABI})
 
 if (USE_CXX11_ABI)
