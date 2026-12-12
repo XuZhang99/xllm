@@ -18,6 +18,7 @@ limitations under the License.
 #include <gtest/gtest.h>
 
 #include <future>
+#include <string>
 
 #include "core/framework/chat_template/rust_chat_template.h"
 #include "core/framework/config/model_config.h"
@@ -198,6 +199,22 @@ TEST(RustChatTemplate, InvalidUtf8InBorrowedFieldsFailsOnlyThisRequest) {
   EXPECT_FALSE(renderer.apply({{"user", invalid}}).has_value());
   EXPECT_FALSE(renderer.apply(valid, {}, {{"suffix", invalid}}).has_value());
   EXPECT_EQ(renderer.apply(valid, {}, {{"suffix", "!"}}), "test!");
+}
+
+TEST(RustChatTemplate, ValidatesMultibyteTextAcrossSimdBlocks) {
+  TokenizerArgs args;
+  args.chat_template("{{ messages[0].content }}");
+  const RustChatTemplate renderer(args);
+
+  // Both multibyte characters straddle 64-byte validation blocks.
+  const std::string text =
+      std::string(63, 'a') + "🌏" + std::string(124, 'b') + "界";
+  std::string malformed = text;
+  malformed[64] = 'x';
+  EXPECT_FALSE(renderer.apply({{"user", malformed}}).has_value());
+  const std::string truncated = text.substr(0, text.size() - 1);
+  EXPECT_FALSE(renderer.apply({{"user", truncated}}).has_value());
+  EXPECT_EQ(renderer.apply({{"user", text}}), text);
 }
 
 TEST(RustChatTemplate, RequestFailuresDoNotChangeCompiledTemplate) {

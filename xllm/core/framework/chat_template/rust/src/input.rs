@@ -19,7 +19,7 @@ limitations under the License.
 use super::invalid;
 use minijinja::value::ValueKind;
 use minijinja::{Error, Value};
-use std::{slice, str};
+use std::slice;
 
 #[repr(C)]
 struct RustChatString {
@@ -34,7 +34,7 @@ impl RustChatString {
         }
         // The request and model own these bytes until rust_chat_render returns.
         let bytes = unsafe { slice::from_raw_parts(self.data, self.len) };
-        str::from_utf8(bytes).map_err(invalid)
+        simdutf8::compat::from_utf8(bytes).map_err(invalid)
     }
 }
 
