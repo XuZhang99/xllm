@@ -58,5 +58,20 @@ if(BUILD_TESTING)
   add_subdirectory(tests)
 endif()
 
-install(TARGETS xllm_master_serving xllm_http_serving xllm_rpc_serving
-        RUNTIME DESTINATION bin COMPONENT service)
+set(service_binaries xllm_master_serving xllm_http_serving xllm_rpc_serving)
+install(TARGETS ${service_binaries} RUNTIME DESTINATION bin COMPONENT service)
+
+set(XLLM_SERVICE_WHEEL "" CACHE FILEPATH "Matching engine wheel for the service_release target")
+if(XLLM_SERVICE_WHEEL)
+  if(NOT XLLM_SERVICE_EXPECTED_REVISION OR NOT XLLMCommon_REVISION MATCHES "^[0-9a-f]+$")
+    message(FATAL_ERROR "A paired release requires the source commit in XLLM_SERVICE_EXPECTED_REVISION")
+  endif()
+  if(NOT CMAKE_BUILD_TYPE STREQUAL "Release" OR
+     NOT XLLMCommon_BUILD_TYPE STREQUAL "Release" OR XLLMCommon_DEV_MODE)
+    message(FATAL_ERROR "Both the service and SDK must be Release builds without --dev")
+  endif()
+  configure_file(cmake/package_release.cmake.in package_release.cmake @ONLY)
+  add_custom_target(service_release
+    COMMAND "${CMAKE_COMMAND}" -P "${CMAKE_CURRENT_BINARY_DIR}/package_release.cmake"
+    DEPENDS ${service_binaries} VERBATIM)
+endif()

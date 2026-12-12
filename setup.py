@@ -427,13 +427,12 @@ class ExtBuild(build_ext):
             "-DUSE_CCACHE=ON",
             f"-DPython_EXECUTABLE:FILEPATH={sys.executable}",
             f"-DCMAKE_BUILD_TYPE={build_type}",
+            f"-DXLLM_DEV_MODE={'ON' if self.dev else 'OFF'}",
             "-DBUILD_SHARED_LIBS=OFF",
             f"-DDEVICE_TYPE=USE_{self.device.upper()}",
             f"-DDEVICE_ARCH={self.arch.upper()}",
             f"-DCMAKE_JOB_POOLS=archive={archive_jobs}",
         ]
-        if self.dev:
-            cmake_args += ["-DXLLM_DEV_MODE=ON"]
         if self.device != "maca":
             cmake_args += ["-DUSE_CCACHE=ON"]
 

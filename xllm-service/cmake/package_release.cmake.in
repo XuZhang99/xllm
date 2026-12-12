@@ -1,0 +1,66 @@
+# Copyright 2026 The xLLM Authors. Licensed under the Apache License, Version 2.0.
+cmake_minimum_required(VERSION 3.27)
+
+set(wheel "@XLLM_SERVICE_WHEEL@")
+get_filename_component(wheel_name "${wheel}" NAME)
+get_filename_component(prefix "@XLLMCommon_DIR@/../../.." ABSOLUTE)
+set(stage "@CMAKE_CURRENT_BINARY_DIR@/service-release-staging")
+set(bundle "${stage}/bundle")
+set(archive "xllm-service-@XLLMCommon_REVISION@-@XLLMCommon_ARCH@.tar")
+
+# Compare the SDK actually used for linking with the one shipped to the engine.
+file(REMOVE_RECURSE "${stage}")
+file(ARCHIVE_EXTRACT INPUT "${wheel}" DESTINATION "${stage}"
+     PATTERNS "xllm/xllm" "xllm/include/xllm/*" "xllm/lib/xllm-common/*"
+              "xllm/lib/cmake/XLLMCommon/*" "xllm/share/xllm-common/*")
+file(STRINGS "${stage}/xllm/include/xllm/core/common/native_library_build_info.h"
+     revision REGEX "^#define NATIVE_LIBRARY_BUILD_REVISION ")
+if(NOT revision STREQUAL "#define NATIVE_LIBRARY_BUILD_REVISION \"@XLLMCommon_REVISION@\"")
+  message(FATAL_ERROR "Engine wheel and SDK revisions differ")
+endif()
+file(GLOB_RECURSE sdk_files RELATIVE "${prefix}"
+     "${prefix}/include/xllm/*" "${prefix}/lib/xllm-common/*"
+     "${prefix}/lib/cmake/XLLMCommon/*" "${prefix}/share/xllm-common/*")
+foreach(path IN LISTS sdk_files)
+  file(SHA256 "${prefix}/${path}" installed_hash)
+  file(SHA256 "${stage}/xllm/${path}" wheel_hash)
+  if(NOT installed_hash STREQUAL wheel_hash)
+    message(FATAL_ERROR "Installed SDK differs from engine wheel at ${path}")
+  endif()
+endforeach()
+file(SHA256 "${stage}/xllm/xllm" engine_hash)
+
+execute_process(COMMAND "@CMAKE_COMMAND@" --install "@CMAKE_CURRENT_BINARY_DIR@"
+                --component service --prefix "${bundle}" COMMAND_ERROR_IS_FATAL ANY)
+set(files "${wheel_name}" build-info.txt)
+set(executables)
+foreach(name IN ITEMS @service_binaries@)
+  list(APPEND files "bin/${name}")
+  list(APPEND executables "${bundle}/bin/${name}")
+endforeach()
+file(GET_RUNTIME_DEPENDENCIES EXECUTABLES ${executables} RESOLVED_DEPENDENCIES_VAR libraries)
+set(runtime)
+foreach(library IN LISTS libraries)
+  get_filename_component(name "${library}" NAME)
+  if(name MATCHES "^lib(torch|c10|ascend|atb|acl_|hccl|cuda|cudart)")
+    message(FATAL_ERROR "Unexpected engine dependency in the service: ${name}")
+  endif()
+  list(APPEND runtime "${name}")
+endforeach()
+list(SORT runtime)
+file(WRITE "${bundle}/build-info.txt"
+     "revision=@XLLMCommon_REVISION@\narchitecture=@XLLMCommon_ARCH@\n"
+     "build_type=Release\ncxx11_abi=@XLLMCommon_CXX11_ABI@\n"
+     "sdk_compiler=@XLLMCommon_COMPILER@\nservice_compiler=@CMAKE_CXX_COMPILER_ID@ @CMAKE_CXX_COMPILER_VERSION@\n"
+     "protobuf=@Protobuf_VERSION@\nabseil=@absl_VERSION@\n"
+     "engine_sha256=${engine_hash}\nruntime=${runtime}\n")
+file(COPY_FILE "${wheel}" "${bundle}/${wheel_name}")
+foreach(path IN LISTS files)
+  file(SHA256 "${bundle}/${path}" digest)
+  file(APPEND "${bundle}/SHA256SUMS" "${digest}  ${path}\n")
+endforeach()
+execute_process(COMMAND "@CMAKE_COMMAND@" -E tar cf "@CMAKE_CURRENT_BINARY_DIR@/${archive}"
+                --format=gnutar "--mtime=1970-01-01 00:00:00 UTC" SHA256SUMS ${files}
+                WORKING_DIRECTORY "${bundle}" COMMAND_ERROR_IS_FATAL ANY)
+file(REMOVE_RECURSE "${stage}")
+message(STATUS "Paired release written to ${archive}")
