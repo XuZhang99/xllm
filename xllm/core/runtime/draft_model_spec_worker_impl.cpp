@@ -49,7 +49,6 @@ limitations under the License.
 #include "core/runtime/forward_params.h"
 #include "core/util/tensor_helper.h"
 #include "models/model_registry.h"
-#include "runtime/llm_worker_impl.h"
 #include "runtime/worker_memory_resources.h"
 #include "util/hash_util.h"
 #include "util/utils.h"
@@ -209,14 +208,14 @@ DraftModelSpecWorkerImpl::DraftModelSpecWorkerImpl(
                                 !draft_impl_->options().enable_graph());
 #endif
         };
-        return std::make_unique<
-            SpeculativeModelWorkerImpl<LLMWorkerImpl, decltype(prepare_input)>>(
-            std::move(prepare_input),
-            &impl_->context_,
+        return DecoderWorkerImpl::create_for_speculation(
+            worker_type,
             draft_parallel_args,
             device,
             draft_opts,
-            parallel_args.dp_size() > 1);
+            parallel_args.dp_size() > 1,
+            std::move(prepare_input),
+            &impl_->context_);
       }()) {
 }
 
