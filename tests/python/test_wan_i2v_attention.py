@@ -13,7 +13,7 @@ import torch
 from diffusers.models.transformers.transformer_wan import WanAttention, WanAttnProcessor
 from torch.nn import functional as F
 
-from xllm.python.dit.models.transformers.wan_i2v import _attention, _WanAttentionProcessor
+from xllm.python.dit.models.transformers.wan_i2v import WanI2VTransformer, _attention, _WanAttentionProcessor
 from xllm.python.dit.parallel import ParallelRMSNorm, SequenceParallel, TensorParallel, W8A8ParallelLinear
 
 pytestmark = pytest.mark.skipif(os.environ.get("XLLM_TEST_NPU") != "1", reason="requires an idle NPU")
@@ -203,6 +203,37 @@ def test_wan_qk_rms_norm_matches_eager(tokens: int, weight_dtype: torch.dtype, e
     torch.testing.assert_close(actual, expected, rtol=0, atol=0)
     # A materialized plane of FP32 squares would exceed this bound.
     assert peak < states.numel() * 4
+
+
+@pytest.mark.parametrize("image_dim", [8, None], ids=["wan21", "wan22"])
+def test_long_video_rotary_across_sp_partitions(image_dim: int | None) -> None:
+    model = WanI2VTransformer(
+        num_layers=0, num_attention_heads=1, attention_head_dim=128, text_dim=32, image_dim=image_dim
+    ).to("npu:0")
+    # Fifteen patches per plane put the SP boundaries inside frames and require padding.
+    latents = torch.empty(1, 16, 61, 6, 10, device="npu:0")
+    native = model.rope(latents)
+    shards = []
+    for rank in range(4):
+        model._sp = SequenceParallel(rank, 4, _identity, _exchange)
+        shards.append(model.prepare_rotary(latents))
+
+    for original, parts in zip(native, zip(*shards)):
+        joined = torch.cat(parts, dim=1).cpu().reshape(-1, 128)
+        assert joined[-1].count_nonzero() == 0
+        actual = joined[:-1].view(61, 15, 128)
+        expected = original.cpu().view_as(actual)
+        if image_dim is None:
+            torch.testing.assert_close(actual, expected, rtol=0, atol=0)
+        else:
+            # Every third latent plane coincides with one of the 21 reference positions.
+            torch.testing.assert_close(actual[::3, :, 6:44], expected[:21, :, 6:44])
+            torch.testing.assert_close(actual[..., :6], expected[..., :6], rtol=0, atol=0)
+            torch.testing.assert_close(actual[..., 44:], expected[..., 44:], rtol=0, atol=0)
+
+    model._sp = SequenceParallel(0, 1, _identity, _exchange)
+    for table, original in zip(model.prepare_rotary(latents[:, :, :21]), native):
+        torch.testing.assert_close(table, original[:, : 21 * 15], rtol=0, atol=0)
 
 
 def test_processor_fused_rotary_matches_fp32_path() -> None:

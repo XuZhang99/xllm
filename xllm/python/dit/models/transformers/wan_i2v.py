@@ -20,6 +20,7 @@ from typing import Any
 
 import torch
 from diffusers import WanTransformer3DModel
+from diffusers.models.embeddings import get_1d_rotary_pos_embed
 from diffusers.models.modeling_outputs import Transformer2DModelOutput
 from diffusers.models.transformers.transformer_wan import WanAttention, WanRotaryPosEmbed, WanTransformerBlock
 from torch.nn import functional as F
@@ -320,6 +321,21 @@ class WanI2VTransformer(WanTransformer3DModel):
         # The rotary frequencies depend only on the latent grid, which is fixed
         # across denoising steps and both CFG branches of a request.
         cos, sin = self.rope(latents)
+        temporal_tokens = latents.size(2) // self.rope.patch_size[0]
+        # Wan2.1 encodes its 81-frame clip as one image token plane and 20 video planes.
+        # Keep short-period rotations intact for adjacent planes. Interpolate the slower
+        # rotations whose first full cycle lies outside that range.
+        if self.config.image_dim is not None and temporal_tokens > 21:
+            temporal = get_1d_rotary_pos_embed(
+                self.rope.t_dim,
+                temporal_tokens,
+                use_real=True,
+                linear_factor=(temporal_tokens - 1) / 20,
+                freqs_dtype=torch.float64,
+            )
+            for table, values in zip((cos, sin), temporal):
+                planes = table.view(temporal_tokens, -1, table.size(-1))
+                planes[..., 6 : self.rope.t_dim] = values[:, 6:].to(table.device)[:, None, :]
         padding = (-cos.size(1)) % self._sp.size
         if padding:
             cos = F.pad(cos, (0, 0, 0, 0, 0, padding))
