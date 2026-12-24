@@ -39,6 +39,10 @@ def _exchange(tensor: torch.Tensor, scatter_heads: bool) -> torch.Tensor:
 
 
 def _reference_modulation(states: torch.Tensor, scale: torch.Tensor, shift: torch.Tensor, eps: float) -> torch.Tensor:
+    if scale.ndim == 1:
+        return torch.nn.functional.layer_norm(
+            states.float(), (states.shape[-1],), scale.float(), shift.float(), eps
+        ).type_as(states)
     normalized = torch.nn.functional.layer_norm(states.float(), (states.shape[-1],), eps=eps)
     return (normalized * (1 + scale) + shift).type_as(states)
 
@@ -320,7 +324,8 @@ def test_wan22_matches_diffusers_across_expert_switch(cache: bool) -> None:
             media_sources=[("image", "image", image, {})],
         )
     )
-    torch.testing.assert_close(videos[0], (expected * 255).to(torch.uint8), rtol=0, atol=1)
+    assert videos[0].is_contiguous()
+    torch.testing.assert_close(videos[0], (expected * 255).to(torch.uint8).permute(0, 1, 3, 4, 2), rtol=0, atol=1)
     if cache:
         for expert in (reference.transformer, reference.transformer_2):
             for branch in ("positive", "negative"):

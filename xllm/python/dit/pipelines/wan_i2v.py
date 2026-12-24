@@ -264,8 +264,8 @@ class WanI2VPipeline:
         if not self._is_driver:
             return [], []
         video = video.float().mul_(0.5).add_(0.5).clamp_(0, 1).mul_(255).to(torch.uint8)
-        # The native video encoder consumes B,F,C,H,W RGB8 tensors.
-        return [video.permute(0, 2, 1, 3, 4).contiguous()], []
+        # Pack RGB24 on device so FFmpeg can read each frame without a CPU interleave.
+        return [video.permute(0, 2, 3, 4, 1).contiguous()], []
 
     def _begin_cache_request(
         self, generation: Mapping[str, Any], stage: _DenoisingStage, do_cfg: bool

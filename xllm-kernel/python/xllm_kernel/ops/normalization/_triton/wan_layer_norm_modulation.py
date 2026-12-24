@@ -4,8 +4,13 @@
 import torch
 import triton
 import triton.language as tl
+from torch.nn import functional as F
 
-from xllm_kernel.ops.normalization._triton._validation import _validate_hidden, _validate_modulation
+from xllm_kernel.ops.normalization._triton._validation import (
+    _validate_hidden,
+    _validate_modulation,
+    supports_wan_norm_5120,
+)
 
 
 @triton.jit
@@ -48,14 +53,22 @@ def _layer_norm(
     _validate_hidden(hidden)
     batch, tokens, width = hidden.shape
     # Cross-attention uses static affine parameters rather than timestep modulation.
-    affine = fused and scale.ndim == 1
+    affine = scale.ndim == 1
     if affine:
         scale = scale.view(1, 1, width).expand(batch, 1, width)
         shift = shift.view(1, 1, width).expand(batch, 1, width)
     _validate_modulation(hidden, scale)
     _validate_modulation(hidden, shift)
+    if not fused:
+        # CANN applies FP32 weights before the final BF16 cast on this path.
+        # Each batch item needs its own modulation, so only fold it for B=1.
+        if batch == 1 and width == 5120 and supports_wan_norm_5120(hidden.device):
+            weight = scale[0, 0] if affine else 1 + scale[0, 0]
+            return F.layer_norm(hidden, (width,), weight, shift[0, 0], eps).to(hidden.dtype)
+        if affine:
+            return F.layer_norm(hidden.float(), (width,), scale[0, 0], shift[0, 0], eps).to(hidden.dtype)
     # The opt-in fused reduction can cross BF16 rounding midpoints compared with CANN.
-    inputs = hidden.contiguous() if fused else torch.nn.functional.layer_norm(hidden.float(), (width,), eps=eps)
+    inputs = hidden.contiguous() if fused else F.layer_norm(hidden.float(), (width,), eps=eps)
     output = torch.empty(hidden.shape, device=hidden.device, dtype=hidden.dtype)
     _modulation_kernel[(tokens, batch)](
         inputs,

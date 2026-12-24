@@ -13,7 +13,12 @@ import torch
 from diffusers.models.transformers.transformer_wan import WanAttention, WanAttnProcessor
 from torch.nn import functional as F
 
-from xllm.python.dit.models.transformers.wan_i2v import WanI2VTransformer, _attention, _WanAttentionProcessor
+from xllm.python.dit.models.transformers.wan_i2v import (
+    WanI2VTransformer,
+    _attention,
+    _dense_attention,
+    _WanAttentionProcessor,
+)
 from xllm.python.dit.parallel import ParallelRMSNorm, SequenceParallel, TensorParallel, W8A8ParallelLinear
 
 pytestmark = pytest.mark.skipif(os.environ.get("XLLM_TEST_NPU") != "1", reason="requires an idle NPU")
@@ -79,6 +84,16 @@ def test_laser_attention_excludes_sp_padding(
     assert len(calls) == int(tokens >= 4000)
 
 
+def test_long_dense_attention_preserves_heads_and_sp_padding() -> None:
+    torch.manual_seed(42)
+    tokens = 65537
+    query, key, value = torch.randn(3, 1, tokens + 3, 10, 128, device="npu:0", dtype=torch.bfloat16)
+    expected = _dense_attention(query[:, :tokens], key[:, :tokens], value[:, :tokens])
+    actual = _attention(query, key, value, tokens)
+    torch.testing.assert_close(actual[:, :tokens], expected, atol=0, rtol=0)
+    assert actual[:, tokens:].count_nonzero() == 0
+
+
 def _check_wan_rainfusion(_: int) -> None:
     from xllm_kernel.ops.attention.rainfusion import WAN_RAINFUSION_OPERATION
     from xllm_kernel.runtime import prepare_operation
@@ -93,16 +108,17 @@ def _check_wan_rainfusion(_: int) -> None:
     torch.manual_seed(31)
     # Large matching Q/K vectors make each token select itself. Any misplaced
     # boundary tokens are visible directly in the output's random V values.
-    for sparse_type, grid in (
-        ("rf_v3", (32, 30, 52)),
-        ("rf_v3", (32, 45, 80)),
-        ("rf_v3", (5, 29, 37)),
-        ("rf_v2", (5, 29, 37)),
+    for sparse_type, grid, heads in (
+        ("rf_v3", (32, 30, 52), 2),
+        ("rf_v3", (32, 45, 80), 2),
+        ("rf_v3", (37, 45, 80), 5),
+        ("rf_v3", (5, 29, 37), 2),
+        ("rf_v2", (5, 29, 37), 2),
     ):
         frames, height, width = grid
         tokens = frames * height * width
         padding = (-tokens) % 4
-        query = torch.randn(1, tokens, 2, 128, device="npu:0", dtype=torch.bfloat16) * 6
+        query = torch.randn(1, tokens, heads, 128, device="npu:0", dtype=torch.bfloat16) * 6
         value = torch.randn_like(query)
         padded = [F.pad(tensor, (0, 0, 0, 0, 0, padding), value=20) for tensor in (query, query, value)]
         sparse = partial(kernel.function, grid=grid, sparse_type=sparse_type, sparsity=0.8)
@@ -172,14 +188,37 @@ def test_wan22_text_only_cross_attention() -> None:
     torch.testing.assert_close(actual.float().cpu(), expected, atol=0.004, rtol=0.02)
 
 
+@pytest.mark.parametrize(("batch", "tokens"), [(1, 8190), (2, 37)])
+def test_wan_layer_norm_preserves_fp32_affine_and_modulation(batch: int, tokens: int) -> None:
+    from xllm_kernel.ops.normalization._triton.wan_layer_norm_modulation import wan_layer_norm_modulation
+
+    torch.manual_seed(42)
+    states = torch.randn(batch, tokens, 5120, device="npu:0", dtype=torch.bfloat16)
+    states[:, 0].fill_(0.5)
+    states[:, -1].mul_(1e-4)
+    shift, scale = torch.randn(batch, 2, 5120, device="npu:0", dtype=torch.float32).chunk(2, dim=1)
+    eps = 1e-6
+    normalized = F.layer_norm(states.float(), (5120,), eps=eps)
+    expected = (normalized * (1 + scale) + shift).bfloat16()
+    actual = wan_layer_norm_modulation(states, scale, shift, eps)
+    torch.testing.assert_close(actual, expected, rtol=0, atol=0)
+
+    # Cross-attention has a single learned gain shared across the batch.
+    weight, bias = scale[0, 0], shift[0, 0]
+    expected = F.layer_norm(states.float(), (5120,), weight, bias, eps).bfloat16()
+    actual = wan_layer_norm_modulation(states, weight, bias, eps)
+    torch.testing.assert_close(actual, expected, rtol=0, atol=0)
+
+
 @pytest.mark.parametrize(
     ("tokens", "weight_dtype", "eps"),
     [(257, torch.bfloat16, 1e-6), (512, torch.float32, 1e-5), (8190, torch.float32, 1e-6)],
 )
 def test_wan_qk_rms_norm_matches_eager(tokens: int, weight_dtype: torch.dtype, eps: float) -> None:
-    from xllm_kernel.ops.normalization._triton.wan_rms_norm import supports_wan_rms_norm_5120, wan_rms_norm_5120
+    from xllm_kernel.ops.normalization._triton._validation import supports_wan_norm_5120
+    from xllm_kernel.ops.normalization._triton.wan_rms_norm import wan_rms_norm_5120
 
-    if not supports_wan_rms_norm_5120(torch.device("npu", 0)):
+    if not supports_wan_norm_5120(torch.device("npu", 0)):
         pytest.skip("Wan 5120-wide RMSNorm requires Ascend 910B with CANN 9.3")
 
     generator = torch.Generator().manual_seed(42)

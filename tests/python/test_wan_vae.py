@@ -60,6 +60,37 @@ def test_pipeline_rejects_invalid_vae_precision() -> None:
 
 
 @torch.no_grad()
+def test_long_image_conditioning_matches_full_encoding(tmp_path: Path) -> None:
+    with torch.random.fork_rng(devices=[]):
+        torch.manual_seed(42)
+        reference = AutoencoderKLWan(base_dim=4, z_dim=2, num_res_blocks=1).eval()
+        reference.save_pretrained(tmp_path)
+        video = torch.zeros(1, 3, 241, 16, 16)
+        video[:, :, 0].normal_()
+    with safe_open(tmp_path / "diffusion_pytorch_model.safetensors", framework="pt") as weights:
+        vae = load_vae(str(tmp_path), [weights], torch.device("cpu"))
+
+    calls = 0
+
+    def count_chunks(_module: torch.nn.Module, _args: tuple[torch.Tensor, ...]) -> None:
+        nonlocal calls
+        calls += 1
+
+    vae.encoder.conv_in.register_forward_pre_hook(count_chunks)
+    expected = reference.encode(video).latent_dist.parameters
+    actual = vae.encode(video).latent_dist.parameters
+    torch.testing.assert_close(actual, expected, rtol=0, atol=0)
+    assert 0 < calls < expected.size(2)
+
+    # A late keyframe must still affect its latent, even after a long zero interval.
+    calls = 0
+    video[:, :, -1, -1, :].fill_(1)
+    expected = reference.encode(video).latent_dist.parameters
+    torch.testing.assert_close(vae.encode(video).latent_dist.parameters, expected, rtol=0, atol=0)
+    assert calls == expected.size(2)
+
+
+@torch.no_grad()
 def _compare_vae(rank: int, path: Path, decode_dtype: torch.dtype) -> None:
     torch.set_num_threads(1)
     dist.init_process_group(

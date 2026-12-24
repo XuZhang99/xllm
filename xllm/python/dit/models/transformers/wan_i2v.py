@@ -87,6 +87,25 @@ def _apply_rotary(states: torch.Tensor, rotary: tuple[torch.Tensor, torch.Tensor
     return rotated.to(states.dtype)
 
 
+def _dense_attention(
+    query: torch.Tensor, key: torch.Tensor, value: torch.Tensor, *, bsnd: bool = False
+) -> torch.Tensor:
+    heads = query.size(2)
+    if not bsnd:
+        query, key, value = (tensor.transpose(1, 2) for tensor in (query, key, value))
+    output = torch.ops.npu.npu_fusion_attention(
+        query,
+        key,
+        value,
+        head_num=heads,
+        input_layout="BSND" if bsnd else "BNSD",
+        scale=query.size(-1) ** -0.5,
+        pre_tockens=65535,
+        next_tockens=65535,
+    )[0]
+    return output if bsnd else output.transpose(1, 2)
+
+
 def _attention(
     query: torch.Tensor,
     key: torch.Tensor,
@@ -109,21 +128,12 @@ def _attention(
         output = laser(query.transpose(1, 2), key.transpose(1, 2), value.transpose(1, 2), head_dim**-0.5).transpose(
             1, 2
         )
+    elif not bsnd and heads == 10 and head_dim == 128 and query.size(1) >= 64 * 1024:
+        # Keep long SP4 calls small without splitting a head's KV reduction.
+        parts = zip(query.split(1, dim=2), key.split(1, dim=2), value.split(1, dim=2), strict=True)
+        output = torch.cat([_dense_attention(q, k, v) for q, k, v in parts], dim=2)
     else:
-        if not bsnd:
-            query, key, value = (tensor.transpose(1, 2) for tensor in (query, key, value))
-        output = torch.ops.npu.npu_fusion_attention(
-            query,
-            key,
-            value,
-            head_num=heads,
-            input_layout="BSND" if bsnd else "BNSD",
-            scale=head_dim**-0.5,
-            pre_tockens=65535,
-            next_tockens=65535,
-        )[0]
-        if not bsnd:
-            output = output.transpose(1, 2)
+        output = _dense_attention(query, key, value, bsnd=bsnd)
     return F.pad(output, (0, 0, 0, 0, 0, padding)) if padding else output
 
 
@@ -232,11 +242,12 @@ class _WanAttentionProcessor:
                 output = _attention(query, key, value, self.live_rows, laser=self._laser, rainfusion=self.rainfusion)
                 output = self._sp.exchange(output, False)
         else:
-            output = _attention(query, key, value, bsnd=self._quantized_qkv_enabled)
+            # Both cross-attention branches already produce BSND projections.
+            output = _attention(query, key, value, bsnd=True)
         if image_states is not None:
             image_key = attn.norm_added_k(attn.add_k_proj(image_states)).unflatten(-1, (attn.heads, -1))
             image_value = attn.add_v_proj(image_states).unflatten(-1, (attn.heads, -1))
-            output = output + _attention(query, image_key, image_value, bsnd=self._quantized_qkv_enabled)
+            output = output + _attention(query, image_key, image_value, bsnd=True)
         return attn.to_out[1](attn.to_out[0](output.flatten(-2)))
 
 
@@ -248,8 +259,6 @@ class WanI2VBlock(torch.nn.Module):
         block: WanTransformerBlock,
         norm_modulation: _NormModulation,
         gated_residual: _GatedResidual,
-        *,
-        fused_norm: bool = False,
     ) -> None:
         super().__init__()
         # Retain the checkpoint's module names, Parameter objects and dtypes.
@@ -261,7 +270,6 @@ class WanI2VBlock(torch.nn.Module):
         self.ffn = block.ffn
         self.scale_shift_table = block.scale_shift_table
         self._norm_modulation = norm_modulation
-        self._fused_norm = fused_norm
         self._gated_residual = gated_residual
         self._cross_attn_norm = not isinstance(self.norm2, torch.nn.Identity)
 
@@ -291,10 +299,8 @@ class WanI2VBlock(torch.nn.Module):
     ) -> torch.Tensor:
         shift, scale, gate = ffn_modulation
         normalized = states
-        if self._cross_attn_norm and self._fused_norm:
+        if self._cross_attn_norm:
             normalized = self._norm_modulation(states, self.norm2.weight, self.norm2.bias, self.norm2.eps)
-        elif self._cross_attn_norm:
-            normalized = self.norm2(states.float()).type_as(states)
         # Keep the BF16 cross-attention residual boundary before norm3.
         states = states + self.attn2(normalized, context, None, None)
         normalized = self._norm_modulation(states, scale, shift, self.norm3.eps)
@@ -508,7 +514,7 @@ def load_transformer(
     if rainfusion is not None:
         operations += ("wan_rainfusion_attention",)
     prepared = _load_kernel_package().initialize(device="npu", execution_mode="eager", operations=operations)
-    norm_modulation = prepared["wan_layer_norm_modulation"]
+    norm_modulation = prepared["wan_layer_norm_modulation"].function
     gated_residual = prepared["wan_gated_residual"].function
     rotary = prepared["wan_rotary_mul"].function
     if sp.size > 1:
@@ -527,10 +533,7 @@ def load_transformer(
         logger.info("Wan self-attention kernel: %s", prepared["laser_attention"].spec.name)
     with torch.device("meta"):
         model = WanI2VTransformer.from_config(config)
-    model.blocks = torch.nn.ModuleList(
-        WanI2VBlock(block, norm_modulation.function, gated_residual, fused_norm=norm_modulation.spec.variant == "fused")
-        for block in model.blocks
-    )
+    model.blocks = torch.nn.ModuleList(WanI2VBlock(block, norm_modulation, gated_residual) for block in model.blocks)
     model._sp = sp
     if rainfusion is not None:
         kernel = prepared["wan_rainfusion_attention"]

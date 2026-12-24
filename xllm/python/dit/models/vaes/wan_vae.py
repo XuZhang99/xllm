@@ -170,6 +170,57 @@ class WanVAE(AutoencoderKLWan):
 
     parallel: WanVAEParallel | None = None
 
+    def _conditioning_limits(self, x: torch.Tensor, chunks: int) -> list[int] | None:
+        """First chunk at each stage whose receptive field excludes the conditioning image."""
+        if self.training or torch.is_grad_enabled() or self.config.is_residual:
+            return None
+
+        encoder = self.encoder
+        history, stride = 0, 1
+        limits = []
+        for block in (encoder.conv_in, *encoder.down_blocks, encoder.mid_block, encoder.conv_out):
+            for layer in block.modules():
+                if isinstance(layer, WanCausalConv3d):
+                    history += (layer.kernel_size[0] - 1) * layer.dilation[0] * stride
+                    stride *= layer.stride[0]
+            # Chunk 0 is the image. The first output of chunk i > 0 depends
+            # on input frames starting at 4 * (i - 1) + stride - history.
+            limits.append((history - stride) // 4 + 2)
+
+        if stride != 4 or chunks <= limits[-1] + 1 or x[:, :, 1:].any():
+            return None
+        return limits
+
+    def _encode_conditioning(self, x: torch.Tensor, limits: list[int]) -> list[torch.Tensor]:
+        encoder = self.encoder
+        chunks = []
+        stable = None
+        output_cache = None
+        first_block = 0
+        cache_start = 1  # Diffusers reserves slot 0 for conv_in.
+        for index in range(limits[-1] + 1):
+            if stable is None:
+                begin = 0 if index == 0 else 1 + 4 * (index - 1)
+                previous = x[:, :, max(0, begin - 2) : begin] if begin else None
+                hidden = encoder.conv_in(x[:, :, begin : 1 + 4 * index], previous)
+            else:
+                hidden = stable
+
+            # All subsequent chunks have the same output through this prefix.
+            # Resume at the next block and its corresponding temporal cache slot.
+            cursor = [cache_start]
+            for i in range(first_block, len(encoder.down_blocks)):
+                hidden = encoder.down_blocks[i](hidden, feat_cache=self._enc_feat_map, feat_idx=cursor)
+                if index == limits[i + 1]:
+                    first_block, cache_start, stable = i + 1, cursor[0], hidden
+
+            hidden = encoder.mid_block(hidden, feat_cache=self._enc_feat_map, feat_idx=cursor)
+            hidden = encoder.nonlinearity(encoder.norm_out(hidden))
+            chunks.append(encoder.conv_out(hidden, output_cache))
+            # At the output resolution each chunk has exactly one frame.
+            output_cache = hidden if output_cache is None else torch.cat((output_cache[:, :, -1:], hidden), dim=2)
+        return chunks
+
     def _encode(self, x: torch.Tensor) -> torch.Tensor:
         _, _, frames, height, width = x.shape
         self.clear_cache()
@@ -180,6 +231,10 @@ class WanVAE(AutoencoderKLWan):
                 raise ValueError("Wan spatial encoding cannot be combined with Diffusers VAE tiling")
             return self.tiled_encode(x)
 
+        # Check the full conditioning video before splitting so every rank
+        # participates in the same number of halo exchanges.
+        total = 1 + (frames - 1) // 4
+        limits = self._conditioning_limits(x, total)
         if self.parallel is not None:
             latent_height, remainder = divmod(height, self.spatial_compression_ratio)
             if remainder:
@@ -190,12 +245,18 @@ class WanVAE(AutoencoderKLWan):
             self.parallel.set_height(latent_height)
             x = self.parallel.split(x)
 
-        chunks = []
-        for index in range(1 + (frames - 1) // 4):
-            self._enc_conv_idx = [0]
-            begin = 0 if index == 0 else 1 + 4 * (index - 1)
-            end = 1 + 4 * index
-            chunks.append(self.encoder(x[:, :, begin:end], feat_cache=self._enc_feat_map, feat_idx=self._enc_conv_idx))
+        if limits is not None:
+            chunks = self._encode_conditioning(x, limits)
+            chunks.extend([chunks[-1]] * (total - len(chunks)))
+        else:
+            chunks = []
+            for index in range(total):
+                self._enc_conv_idx = [0]
+                begin = 0 if index == 0 else 1 + 4 * (index - 1)
+                end = 1 + 4 * index
+                chunks.append(
+                    self.encoder(x[:, :, begin:end], feat_cache=self._enc_feat_map, feat_idx=self._enc_conv_idx)
+                )
         encoded = self.quant_conv(torch.cat(chunks, dim=2))
         self.clear_cache()
         return encoded

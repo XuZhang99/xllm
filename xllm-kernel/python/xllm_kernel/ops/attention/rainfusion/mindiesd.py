@@ -85,20 +85,30 @@ def wan_rainfusion_attention(
             torch.cat((q_pool, k_pool, k_pool)), 0, sparsity, scale, 128, grid, grid, "BNSD", return_binary=True
         )
         lengths = [tokens]
-        output = rain_fusion_attention_v3(
-            q,
-            k,
-            v,
-            block_sparse_mask=mask,
-            scale=scale,
-            head_num=heads,
-            input_layout="BNSD",
-            actual_seq_lengths=lengths,
-            actual_seq_lengths_kv=lengths,
-            block_size_q=128,
-            block_size_kv=128,
-            inner_precise=0,
-        )
+        # Compute the mask with the entire head group. On long SP shards the
+        # sparse kernel runs faster with fewer heads per call. Keep KV order.
+        width = 1 if heads == 5 and tokens >= 128 * 1024 else heads
+        outputs = []
+        for start in range(0, heads, width):
+            group = slice(start, start + width)
+            part = q[:, group]
+            outputs.append(
+                rain_fusion_attention_v3(
+                    part,
+                    k[:, group],
+                    v[:, group],
+                    block_sparse_mask=mask[:, group],
+                    scale=scale,
+                    head_num=part.size(1),
+                    input_layout="BNSD",
+                    actual_seq_lengths=lengths,
+                    actual_seq_lengths_kv=lengths,
+                    block_size_q=128,
+                    block_size_kv=128,
+                    inner_precise=0,
+                )
+            )
+        output = outputs[0] if len(outputs) == 1 else torch.cat(outputs, dim=1)
         return output.view(-1, dim).index_select(0, inverse).view_as(query)
 
     latent_shape = list(grid)

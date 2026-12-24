@@ -1,7 +1,16 @@
 # Copyright 2026 The xLLM Authors. Licensed under Apache-2.0.
-"""Shared input contracts for Wan normalization and residual kernels."""
+"""Shared input contracts and platform checks for Wan normalization kernels."""
+
+from functools import cache
 
 import torch
+
+
+@cache
+def supports_wan_norm_5120(device: torch.device) -> bool:
+    from torch_npu.npu.utils import get_cann_version
+
+    return torch.npu.get_device_name(device).startswith("Ascend910B") and get_cann_version("OPP").startswith("9.3.")
 
 
 def _validate_hidden(hidden: torch.Tensor) -> None:

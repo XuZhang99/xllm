@@ -1,18 +1,9 @@
 # Copyright 2026 The xLLM Authors. Licensed under Apache-2.0.
 """Wan 14B Q/K RMSNorm with the Ascend 910B FP32 reduction order."""
 
-from functools import cache
-
 import torch
 import triton
 import triton.language as tl
-
-
-@cache
-def supports_wan_rms_norm_5120(device: torch.device) -> bool:
-    from torch_npu.npu.utils import get_cann_version
-
-    return torch.npu.get_device_name(device).startswith("Ascend910B") and get_cann_version("OPP").startswith("9.3.")
 
 
 @triton.jit
