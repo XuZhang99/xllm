@@ -133,6 +133,22 @@ Height and width must be positive multiples of 16. Frames are aligned to
 retains xLLM's default of 1.0. Results use the existing MP4 encoding and
 Base64/binary response contract. This model does not generate audio.
 
+For clips longer than 81 frames after alignment, Wan2.1 I2V adjusts temporal
+rotary position embeddings (RoPE). The first three temporal pairs complete at
+least one rotation in 20 latent intervals and retain their original frequencies.
+The remaining temporal pairs use positions scaled to the 81-frame range.
+Spatial positions stay unchanged. For example, a 241-frame clip has 61 latent
+positions, so the slower pairs use positions 0–20 across the full 0–60 span.
+This can help preserve subject outlines but may reduce motion. Check subject
+movement and brightness in the opening frames, especially with W8A8.
+
+For long clips conditioned on a single image, the VAE encoder receives the
+image in the first frame and zeros in the remaining frames. Once a layer's
+temporal receptive field no longer includes the image, the encoder reuses
+that layer's output within the request. Deeper layers continue computing
+until their own receptive fields exclude the image. A nonzero later frame
+keeps the full encoding path. This requires no extra configuration and
+preserves the denoising step count and output frame count.
 
 ## Cache-DiT
 
@@ -159,8 +175,8 @@ sets service defaults; for example:
 Each request can override `parameters.enable_cache_dit` and individual fields
 of `parameters.cache_dit_params`. Explicit `false` and zero values are preserved.
 `Fn_compute_blocks` must be at least 1, and the sum of Fn and Bn cannot exceed
-40 blocks. `max_continuous_cached_steps=0` forces full computation;
-`-1` removes the continuous-hit limit.
+40 blocks. With dynamic caching, `max_continuous_cached_steps=0` forces full
+computation and `-1` removes the continuous-hit limit.
 
 The adapter uses Cache-DiT's Pattern_2 contract. Positive and negative CFG
 branches share weights and the first self-attention computation, with separate
@@ -170,5 +186,53 @@ the branch, cache-hit steps and actual block calls.
 
 Caching approximates denoiser outputs. Compare quality on representative inputs
 when choosing the residual threshold and TaylorSeer settings. To validate the
-integration against Cache-Off, enable caching with
+integration against Cache-Off, enable caching, remove `static_step_mask`, set
 `max_continuous_cached_steps=0` and use the same request and seed.
+
+### Four NPUs at 720p, 241 frames and 20 steps
+
+This fixed schedule was tested on four Ascend 910B2 NPUs with the jellyfish
+and castle kitten examples. The requests used `size="1280*720"`, `num_frames=241`,
+`fps=24`, `num_inference_steps=20`, `guidance_scale=1.0`, `flow_shift=12.0` and `seed=42`.
+
+Use `--tp_size=1 --sp_size=4 --vae_size=4` and the 64 MiB HCCL buffer from the
+four-NPU setup above. Keep the attention switches and version in the RainFusion
+example and set `--dit_sparse_attention_sparsity=0.95` and
+`--dit_sparse_attention_sparse_start_step=0`. Also set
+`--dit_sp_communication_overlap=true --dit_vae_decode_dtype=bf16`.
+Enable Cache-DiT and point `--cache_dit_config` to a JSON file containing the following settings.
+
+```json
+{
+  "Fn_compute_blocks": 1,
+  "Bn_compute_blocks": 0,
+  "max_warmup_steps": 1,
+  "residual_diff_threshold": 0.4,
+  "max_continuous_cached_steps": 4,
+  "enable_taylorseer": true,
+  "taylorseer_order": 2,
+  "static_step_mask": "11001000000100000010"
+}
+```
+
+The mask must start with `1` and contain one bit per denoising step. This
+example runs all 40 blocks on steps 0, 1, 4, 11 and 18 (zero-based) and only
+the first block on the other 15 steps, for 215 block calls. The fixed mask
+takes precedence over the dynamic threshold and continuous-hit limit.
+Change or remove the mask when changing the number of steps.
+
+For long sequences, sparse attention computes the mask for the original
+head group before processing individual heads with their full key and value
+sequences. On 910B with CANN 9.3, batch size 1 and a hidden width of 5,120,
+the default LayerNorm path uses BF16 inputs and FP32 affine parameters to
+reduce intermediate allocations. These optimizations require no new flags.
+Caching, sparsity, quantization and decoding precision can affect results.
+Check the full clip and subject motion when changing inputs.
+
+Use `--dit_online_quantization=none` for BF16 or
+`--dit_online_quantization=w8a8_dynamic` for online W8A8. Online quantization
+for Wan2.1 keeps the feed-forward down projections and the first block's
+cross-attention query projection (`blocks.0.attn2.to_q`) in BF16. Preserving
+the query projection can reduce brightness jumps in the opening frames
+and changes the output of earlier online W8A8 configurations. Prequantized
+weights retain the precision stored in the checkpoint.

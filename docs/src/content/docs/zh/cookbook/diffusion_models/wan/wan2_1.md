@@ -122,6 +122,17 @@ Laser 可与下文的 Cache-DiT 组合使用。保持 `--enable_graph=false` 和
 对齐。`flow_shift` 使用请求值，未指定时遵循 xLLM 的默认值 1.0。
 输出沿用原有 MP4 编码和 Base64/binary 返回协议；此模型不生成音频。
 
+对齐后超过 81 帧时，Wan2.1 I2V 会调整时间旋转位置编码（RoPE）。
+前三对时间分量在 20 个潜空间时间间隔内能完成至少一次旋转，保留原始频率。
+其余时间分量线性映射到 81 帧对应的位置范围，空间编码保持不变。
+例如，241 帧对应 61 个潜空间时间位置，较慢分量的位置从 0–60 映射到 0–20。
+这可以减轻长视频中主体轮廓消失的问题，也可能减小动作幅度。评估时建议同时检查
+主体动作和开头几帧的亮度，尤其是使用 W8A8 时。
+
+单图生成长视频时，VAE 编码器的条件输入只有首帧是原图，后续帧均为零。
+当某一层的时间感受野不再覆盖首帧时，编码器会在当前请求内复用这层的输出，
+后面的层仍按各自的感受野继续计算。若后续帧中包含非零输入，编码器会逐块
+计算整段条件视频。这项优化无需额外配置，也不会减少去噪步数或输出帧数。
 
 ## Cache-DiT
 
@@ -148,7 +159,7 @@ eager 执行。
 请求可以通过 `parameters.enable_cache_dit` 和
 `parameters.cache_dit_params` 按字段覆盖默认值，显式的 `false` 和零值均会保留。
 `Fn_compute_blocks` 至少为 1，Fn 与 Bn 的和不能超过 40 层。
-`max_continuous_cached_steps=0` 强制全计算，`-1` 表示不限制连续命中次数。
+在动态策略下，`max_continuous_cached_steps=0` 强制全计算，`-1` 表示不限制连续命中次数。
 
 适配器采用 Cache-DiT 的 Pattern_2 接口。正、负 CFG 分支共享权重和首层
 自注意力计算，分别维护残差及 TaylorSeer 历史。每个请求都会重置历史，
@@ -156,5 +167,45 @@ eager 执行。
 命中步数和实际 block 调用次数。
 
 缓存会近似去噪器输出，选择残差阈值及 TaylorSeer 参数时需要比较代表性输入的
-生成质量。验证适配逻辑时，可以开启缓存并设置
+生成质量。验证适配逻辑时，可以开启缓存，移除 `static_step_mask` 并设置
 `max_continuous_cached_steps=0`，使用相同请求和 seed 与 Cache-Off 对比。
+
+### 四卡 720P、241 帧、20 步示例
+
+下面的固定计算步配置在四张 Ascend 910B2 上使用海洋水母和城堡小猫两组样例验证。
+请求参数为 `size="1280*720"`、`num_frames=241`、`fps=24`、`num_inference_steps=20`、
+`guidance_scale=1.0`、`flow_shift=12.0` 和 `seed=42`。
+
+在上文四卡配置中使用 `--tp_size=1 --sp_size=4 --vae_size=4` 和 64 MiB 的 HCCL 缓冲区。
+使用 RainFusion 示例的注意力开关及版本，将稀疏率改为
+`--dit_sparse_attention_sparsity=0.95`，从 `--dit_sparse_attention_sparse_start_step=0` 开始。
+同时设置 `--dit_sp_communication_overlap=true --dit_vae_decode_dtype=bf16`。
+开启 Cache-DiT 并将 `--cache_dit_config` 指向以下 JSON 文件。
+
+```json
+{
+  "Fn_compute_blocks": 1,
+  "Bn_compute_blocks": 0,
+  "max_warmup_steps": 1,
+  "residual_diff_threshold": 0.4,
+  "max_continuous_cached_steps": 4,
+  "enable_taylorseer": true,
+  "taylorseer_order": 2,
+  "static_step_mask": "11001000000100000010"
+}
+```
+
+掩码长度应等于去噪步数，首位必须为 `1`。本例从 0 开始计数，第 0、1、4、11、18 步
+各执行 40 层，其余 15 步各执行首层，共 215 次块计算。固定掩码优先于动态阈值
+和连续命中上限。改用其他步数时需要调整或移除掩码。
+
+在长序列上，稀疏注意力按原分组计算掩码，再逐头执行，保留每个头的完整键值序列。
+对于 910B、CANN 9.3、批量为 1、隐藏宽度为 5120 的默认归一化路径，LayerNorm
+使用 BF16 输入和 FP32 仿射参数，减少中间张量。上述实现优化无需调整服务参数。
+切换缓存、稀疏率、量化或解码精度会影响生成结果。更换输入时请复核整段画面和运动。
+
+使用 `--dit_online_quantization=none` 运行 BF16，或设置
+`--dit_online_quantization=w8a8_dynamic` 启用在线 W8A8。Wan2.1 的在线量化
+保留各块的前馈下投影和第 0 块的交叉注意力查询投影（`blocks.0.attn2.to_q`）
+为 BF16。后者有助于减轻片头的亮度突变，输出可能与此前的在线 W8A8 不同。
+已量化检查点中的权重仍按存储精度加载。
