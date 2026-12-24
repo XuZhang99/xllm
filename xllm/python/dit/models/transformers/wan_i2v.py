@@ -545,8 +545,10 @@ def load_transformer(
             base = block.get_submodule(projection)
             weight = f"blocks.{index}.{projection}.weight"
             row = projection in _ROW_PROJECTIONS
-            # Keep the FFN down projection in BF16 online; offline precision follows the checkpoint.
-            if (w8a8_enabled and projection != "ffn.net.2") or weight in serialized:
+            # Quantizing the first cross-attention query can cause a brightness
+            # flash just after the input image. Serialized weights retain their precision.
+            keep_bf16 = projection == "ffn.net.2" or (use_clip and index == 0 and projection == "attn2.to_q")
+            if (w8a8_enabled and not keep_bf16) or weight in serialized:
                 linear = W8A8ParallelLinear(
                     base,
                     tp,
