@@ -40,6 +40,17 @@ environment first. The GDN kernels use the PTO-ISA headers shipped with the
 CANN toolkit (`include/pto/pto-inst.hpp`). Disabling build isolation lets the
 native extension use the installed headers and libraries.
 
+The xLLM Ascend development image installs [CATLASS v2.3.0](https://gitcode.com/cann/catlass/releases/v2.3.0)
+headers in `/opt/xllm/catlass/include`. AscendC instantiates the templates
+when compiling the kernels. The `ascend-catlass` Python wheel omits the
+block-level headers these kernels use. For older images or other build
+environments, set up the headers before building either package.
+
+```bash
+git clone --depth 1 --branch v2.3.0 https://gitcode.com/cann/catlass.git "$HOME/catlass"
+export CATLASS_INCLUDE_DIR="$HOME/catlass/include"
+```
+
 ### Use xllm-kernel with the xLLM wheel
 
 The xLLM wheel includes the kernel package. Build and install it with the normal
